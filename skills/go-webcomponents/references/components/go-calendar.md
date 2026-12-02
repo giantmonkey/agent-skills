@@ -90,6 +90,10 @@ Things to know:
 - The function must be **synchronous and fast**. It is asked about every cell of the grid, including
   the neighbouring-month days that fill out the first and last week, more than once each per render —
   a few hundred calls for one month view. Never fetch inside it.
+- **It also has a say in the [opening month](#opening-month).** While the calendar looks for the
+  first bookable month, your function is asked about days that are not on screen, up to 12 months
+  ahead. A day it returns `'available'` for counts as bookable, a day it closes does not.
+  _(Since `v4.37.0`)_
 - **The calendar only repaints when the value you gave it changes.** If your rule depends on data you
   load yourself, the calendar will not notice that data arriving — assign the property again, with a
   new function, once you have it:
@@ -217,6 +221,32 @@ window.isBoxOfficeDate = function (data) {
   return !!selected && window.boxOfficeOnly.indexOf(String(selected)) !== -1
 }
 ```
+
+## Opening month
+
+Since `v4.37.0`
+
+The calendar opens on the current month. When that month has no bookable day from today on, it
+moves to the first month that has one, so a seasonal or sold-out offer does not start on an empty
+month. This is on by default and needs no attribute. It works with every filter that shows a
+calendar: tickets, events and group tours.
+
+- **What counts as bookable:** a day that is not in the past and is `'available'` after your
+  `availability-override`. Sold-out and blocked days do not count.
+- **Only the shown month moves.** No day is selected and no `go-date-select` fires.
+- **The calendar renders the current month first** and moves a moment later, once the
+  availability has loaded.
+- **How far it looks:** first in the current month and the two after it, which the calendar loads
+  anyway. After that it asks for later days, one request at a time and at most five, up to 12
+  months from today. With no bookable day in that time the calendar stays on the current month.
+- **With `selected-date`** on the surrounding `<go-ticket-selection>` the calendar opens on that
+  date's month and does not look further.
+- **The visitor comes first.** Once the visitor pages to another month or picks a day, the
+  calendar never moves the month on its own.
+- **The month is decided once.** After that, a new `availability-override` function or, for a
+  group tour, another headcount or language changes the days but does not move the month again.
+- **A group tour calendar** decides once the tour has loaded, for the headcount and language set
+  at that moment.
 
 ## Group tours
 

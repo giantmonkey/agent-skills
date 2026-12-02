@@ -43551,11 +43551,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	delegate(["change"]);
 	customElements.define("go-timeslots", create_custom_element(Timeslots, {}, [], ["details"]));
 	// src/components/ticketSelection/subcomponents/calendar/lib/calendar.svelte.ts
+	var LONGEST_REQUEST_DAYS = 61;
+	var SEARCH_MONTHS = 12;
 	function describeAvailability(value) {
 		if (typeof value === "string") return `'${value}'`;
 		if (value === null || value === void 0) return String(value);
 		if (isPromise(value)) return "a Promise — the callback must be synchronous";
 		return `a ${typeof value}`;
+	}
+	function availabilityOfStatus(status) {
+		switch (status) {
+			case "unavailable": return "unavailable";
+			case "fully_booked": return "sold_out";
+			default: return "available";
+		}
+	}
+	function statusesOf(days) {
+		if (days === void 0) return void 0;
+		const statuses = {};
+		for (const day of Object.keys(days)) statuses[day] = days[day] ? "available" : "unavailable";
+		return statuses;
 	}
 	var Calendar = class {
 		#details = /* @__PURE__ */ state();
@@ -43587,6 +43602,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			set(this.#availabilityOverride, value, true);
 		}
 		#logged = [];
+		#openingMonthDecided = false;
 		get endpoint() {
 			return (this.details?.filters?.map((f) => getFilter(f).calendarEndpoint).filter(Boolean) ?? [])[0] ?? null;
 		}
@@ -43595,26 +43611,27 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			switch (this.endpoint) {
 				case "tickets": return this.ticketsDates();
 				case "events": return this.eventsDates();
-				case "tours": return this.toursDates(this.details);
+				case "tours": return this.toursDates();
 				default: return;
 			}
 		}
 		/** What gomus makes of a date on its own, ignoring any integrator override. */
 		defaultAvailability(date) {
-			switch (this.dates?.[date.toString()]) {
-				case "unavailable": return "unavailable";
-				case "fully_booked": return "sold_out";
-				default: return "available";
-			}
+			return availabilityOfStatus(this.dates?.[date.toString()]);
 		}
 		/** The gomus default, with the integrator's override given the last word. */
 		availability(date) {
-			const defaultAvailability = this.defaultAvailability(date);
+			return this.#overridden({
+				date: date.toString(),
+				defaultAvailability: this.defaultAvailability(date)
+			});
+		}
+		#overridden({ date, defaultAvailability }) {
 			const override = this.#overrideCallback();
 			if (!override) return defaultAvailability;
 			let returned;
 			try {
-				returned = override(date.toString(), defaultAvailability);
+				returned = override(date, defaultAvailability);
 			} catch (error) {
 				this.#reportOnce("threw", `[go-calendar] the availability-override callback threw (${String(error)}) — using the gomus default instead.`);
 				return defaultAvailability;
@@ -43680,25 +43697,102 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		ticketsDates() {
 			return this.#mergedDates((params) => shop.ticketsCalendar(params));
 		}
-		toursDates({ tourId, participants, tourBooking }) {
+		toursDates() {
 			const dates = {};
-			if (tourId === void 0 || participants === void 0) return dates;
-			const languageId = tourBooking.languageId;
-			for (const month of this.fetchPeriod()) {
-				const query = {
-					depth: "any",
-					participants,
-					language_ids: languageId === void 0 ? void 0 : [languageId],
-					start_at: month.toString(),
-					end_at: month.add({ months: 1 }).toString()
-				};
-				const days = shop.tourCalendar({
-					tourId,
-					query
-				}) ?? {};
-				for (const day of Object.keys(days)) dates[day] = days[day] ? "available" : "unavailable";
-			}
+			for (const month of this.fetchPeriod()) Object.assign(dates, statusesOf(this.#tourDays({
+				startAt: month,
+				endAt: month.add({ months: 1 })
+			})));
 			return dates;
+		}
+		#tourDays({ startAt, endAt }) {
+			if (!this.details) return void 0;
+			const { tourId, participants, tourBooking } = this.details;
+			if (tourId === void 0 || participants === void 0) return void 0;
+			const languageId = tourBooking.languageId;
+			const query = {
+				depth: "any",
+				participants,
+				language_ids: languageId === void 0 ? void 0 : [languageId],
+				start_at: startAt.toString(),
+				end_at: endAt.toString()
+			};
+			return shop.tourCalendar({
+				tourId,
+				query
+			});
+		}
+		/**
+		* Opens the calendar on the first month that has a bookable day, when the current month has none.
+		* Only the shown month moves: no day is picked. `<go-calendar>` calls this in an effect. It
+		* returns while an answer is on its way, and the effect calls it again once the answer is there.
+		*/
+		openFirstBookableMonth() {
+			if (this.#openingMonthDecided) return;
+			const currentDay = $ad063034c8620db8$export$d0bdf45af03a6ea3($ad063034c8620db8$export$aa8b41735afcabd2());
+			if (this.selected !== void 0 || !$ad063034c8620db8$export$a18c89cbd24170ff(this.startAt, currentDay)) {
+				this.#openingMonthDecided = true;
+				return;
+			}
+			for (const range of this.#searchRanges(currentDay)) {
+				const days = this.#daysOf(range);
+				if (days === void 0) return;
+				const bookableDay = this.#firstBookableDay({
+					days,
+					currentDay
+				});
+				if (bookableDay === void 0) continue;
+				this.#openingMonthDecided = true;
+				if (!$ad063034c8620db8$export$a18c89cbd24170ff(bookableDay, currentDay)) this.startAt = bookableDay;
+				return;
+			}
+			this.#openingMonthDecided = true;
+		}
+		#searchRanges(currentDay) {
+			const ranges = this.fetchPeriod().slice(1).map((month) => ({
+				startAt: month,
+				endAt: month.add({ months: 1 })
+			}));
+			const lastDay = currentDay.add({ months: SEARCH_MONTHS });
+			let startAt = ranges[ranges.length - 1].endAt;
+			while (startAt.compare(lastDay) <= 0) {
+				const longestEndAt = startAt.add({ days: LONGEST_REQUEST_DAYS });
+				const endAt = longestEndAt.compare(lastDay) < 0 ? longestEndAt : lastDay;
+				ranges.push({
+					startAt,
+					endAt
+				});
+				startAt = endAt.add({ days: 1 });
+			}
+			return ranges;
+		}
+		#daysOf({ startAt, endAt }) {
+			const params = {
+				...this.params(startAt),
+				end_at: endAt.toString()
+			};
+			switch (this.endpoint) {
+				case "tickets": return shop.ticketsCalendar(params);
+				case "events": return statusesOf(shop.calendar(params));
+				case "tours": return statusesOf(this.#tourDays({
+					startAt,
+					endAt
+				}));
+				case null: return;
+				default: return this.endpoint;
+			}
+		}
+		#firstBookableDay({ days, currentDay }) {
+			const firstDate = currentDay.toString();
+			const bookableDate = Object.keys(days).sort().find((date) => {
+				if (date < firstDate) return false;
+				const defaultAvailability = availabilityOfStatus(days[date]);
+				return this.#overridden({
+					date,
+					defaultAvailability
+				}) === "available";
+			});
+			return bookableDate === void 0 ? void 0 : $58246871e4652552$export$6b862160d295c8e(bookableDate);
 		}
 	};
 	// src/components/ticketSelection/subcomponents/calendar/components/CalendarUI.svelte
@@ -43986,6 +44080,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					ticketsCalendar.startAt = date;
 				}
 			});
+		});
+		user_effect(() => {
+			if (!get$2(ticketSelectionDetails)?.isCalendarVisible) return;
+			ticketsCalendar.openFirstBookableMonth();
 		});
 		$$props.$$host.addEventListener("go-date-select", (e) => {
 			if (!get$2(ticketSelectionDetails)) return;

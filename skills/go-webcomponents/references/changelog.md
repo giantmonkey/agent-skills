@@ -4,6 +4,35 @@ What changed for integrators, newest first. Each entry lists New / Changed / Dep
 
 ---
 
+# v4.37.0
+
+_Released 2026-12-02_
+
+`<go-calendar>` now opens on the first month that has a bookable day, so a seasonal or sold-out offer no longer starts on an empty month.
+
+## Changed (behavior)
+
+- `<go-calendar>` always opened on the current month, also when that month had no bookable day. A seasonal offer or a
+  sold-out period left the visitor paging forward through empty months. The only way around it was `selected-date` on
+  `<go-ticket-selection>`, which also selects that day. Now, when the current month has no bookable day from today on, the
+  calendar moves to the first month that has one, up to 12 months ahead. This is on by default for tickets, events and group
+  tours (`filters="tour"`). Your markup stays as it is.
+
+  - Only the shown month moves. No day is selected and no `go-date-select` fires.
+  - With `selected-date` the calendar opens on that date's month, as before. A visitor who has already changed the month or
+    picked a day is never moved. If no day is bookable within 12 months, the calendar stays on the current month.
+  - A sold-out day does not count as bookable. Your `availability-override` function has the last word here too: a day it
+    returns `'available'` for counts, a day it closes does not. For this it is now also called for days in months the
+    calendar does not show.
+  - The calendar shows the current month first and moves a moment later, once the availability has loaded.
+  - A bookable day in the current month or the two after it costs no extra request. Beyond that the calendar asks further
+    ahead, one request after the other, at most five, and stops at the first bookable day. After the move it loads the
+    months around the new month, as it does when a visitor pages there.
+  - For a group tour the month is chosen once, for the headcount and language the calendar first loads with. A later change
+    of either does not move the month.
+
+---
+
 # v4.36.2
 
 _Released 2026-12-02_
