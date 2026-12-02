@@ -4,6 +4,18 @@ What changed for integrators, newest first. Each entry lists New / Changed / Dep
 
 ---
 
+# v4.36.2
+
+_Released 2026-12-02_
+
+A time-slot ticket is now offered only at its own start times, also when it shares a quota with a ticket that has a shorter time window.
+
+## Fixed
+
+- With the `ticket:timeslot` filter, `<go-ticket-segment>` no longer lists a ticket at a time slot that lies between its own start times. Tickets with time windows of different lengths can share one quota, for example a 15-minute and a 30-minute ticket. The time slots then come every 15 minutes, and the 30-minute ticket was also listed at 10:15 and 10:45. The visitor could put it in the cart there, and the order was then refused. Now a ticket is listed only at its own start times: its first entry, then one time window after the other, up to its last entry. `<go-timeslots>` lists the same slots as before.
+
+---
+
 # v4.36.1
 
 _Released 2026-11-24_

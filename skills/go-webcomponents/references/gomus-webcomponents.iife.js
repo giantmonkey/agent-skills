@@ -7041,687 +7041,6 @@ createHTML: (html) => {
 			return response;
 		}
 	};
-	// src/lib/models/ticket/UITicket.svelte.ts
-	function isUITicket(x) {
-		return x?.type === "Ticket";
-	}
-	/**
-	* Mantle-ness is derived from the raw API fields already spread onto every
-	* UITicket — the base type stays pure (no `subTickets` field on non-mantles).
-	* A ticket is a mantle only when `is_mantle` is set AND it actually carries
-	* sub-tickets (the `sub_tickets` map is feature-flagged and may be empty).
-	*/
-	function isMantleTicket(x) {
-		const t = x;
-		return !!t && t.type === "Ticket" && t.is_mantle === true && !!t.sub_tickets && Object.keys(t.sub_tickets).length > 0;
-	}
-	/** Normalizes a mantle's raw `sub_tickets` map into ordered UI sub-ticket defs. */
-	function subTicketDefs(mantle) {
-		return Object.entries(mantle.sub_tickets ?? {}).map(([id, s]) => ({
-			id: Number(id),
-			title: s?.title ?? "",
-			description: s?.description ?? null,
-			min_persons: s?.min_persons ?? 0,
-			max_persons: s?.max_persons ?? 0
-		}));
-	}
-	function createUITicket(apiTicket, options) {
-		return {
-			...apiTicket,
-			selectedTime: options?.selectedTime ?? "",
-			type: "Ticket",
-			subtype: apiTicket.ticket_type === "normal" && apiTicket.free_timing ? "flex" : {
-				time_slot: "timeslot",
-				normal: "day",
-				annual: "annual"
-			}[apiTicket.ticket_type],
-			shop_order: apiTicket.shop_order ?? 0,
-			content: void 0
-		};
-	}
-	function initUITimeslotTickets(tickets, selectedTime = "") {
-		return sort(Object.values(tickets).map((ticket) => createUITicket(ticket, { selectedTime })), (f) => f.shop_order);
-	}
-	/**
-	* Day tickets (TC-04): each day quota keys its capacity at its OWN first-entry time, so
-	* capacity keys differ across quotas. The day 'time' must be derived per ticket — the
-	* first positive key of the ticket's own total_capacities — never from one global quota
-	* key. A ticket with capacity keys that are all zero is sold out and dropped. A ticket
-	* with no keys at all (no quota) is kept only when `fallbackTime` is given
-	* (events:admission:day, which uses the date's start time); otherwise it has no slot
-	* that date and is dropped (#179).
-	*/
-	function initUIDayTickets(tickets, fallbackTime) {
-		const ownDayTime = (t) => Object.keys(t.total_capacities ?? {}).find((key) => (t.total_capacities?.[key] ?? 0) > 0);
-		return sort(Object.values(tickets).filter((t) => ownDayTime(t) || fallbackTime && Object.keys(t.total_capacities ?? {}).length === 0).map((t) => createUITicket(t, { selectedTime: ownDayTime(t) ?? fallbackTime })), (f) => f.shop_order);
-	}
-	function filterAvailabletickets(tickets, selectedTime = "") {
-		let available = Object.entries(tickets);
-		if (selectedTime !== "") available = available.filter(([, t]) => t.total_capacities?.[selectedTime] && t.total_capacities[selectedTime] > 0);
-		return Object.fromEntries(available);
-	}
-	// src/lib/models/capacity/calculators/quotas.ts
-	/** Σ of a mantle's chosen sub-ticket quantities (the capacity one mantle draws); 0 otherwise. */
-	var compositionSum = (item) => sum(Object.values(item.mantle?.composition ?? {}));
-	/**
-	* Quota capacity one cart item draws — the single source of truth shared by every quota-based
-	* calculator (a verbatim parallel to the Angular shop's `getNeededCapacityForTicket`).
-	*
-	* A mantle draws `qty × Σ(composition)` capacity off its quota; everything else draws `qty`.
-	* Used both to net items out when sizing OTHER tickets on the same quota and as the basis for a
-	* mantle's own count.
-	*/
-	function neededCapacity(item) {
-		const qty = item.quantity ?? 0;
-		return isMantleTicket(item.product) ? qty * compositionSum(item) : qty;
-	}
-	/** The quota slot a cart line draws from — its booked time; a day line draws from its whole date. */
-	var precartSlot = (item) => ({
-		time: item.time || (isUITicket(item.product) ? item.product.selectedTime ?? "" : ""),
-		wholeDay: isUITicket(item.product) && item.product.subtype === "day"
-	});
-	/**
-	* Feed cart + preCart into the quota precart as *needed capacity*, so every item sharing a quota is
-	* netted out before sizing `item` — each at the slot it is booked on (`precartSlot`), so a line on
-	* another date or time never eats into the sized slot. `addPrecartItemQuantity` SUMS draws per
-	* id, so two lines of the same ticket id (e.g. two mantle lines with different mixes) both count
-	* instead of the last overwriting the rest. Returns the draw of the line being sized — captured
-	* by reference — so the caller credits back only its OWN draw via `ticketCapacity(..., ownDraw)`,
-	* never a sibling same-id line's (which must keep consuming, or the two oversell).
-	*/
-	function feedQuotaPrecart(quotaManager, cart, preCart, item) {
-		quotaManager.clearPrecart();
-		let ownDraw = 0;
-		for (const i of [...preCart.items, ...cart.items]) {
-			if (!isUITicket(i.product)) continue;
-			const draw = neededCapacity(i);
-			if (i === item) ownDraw = draw;
-			quotaManager.addPrecartItemQuantity(i.product.id, draw, precartSlot(i));
-		}
-		return ownDraw;
-	}
-	var maxQuantity_Quotas = function(manager, cart, item, preCart) {
-		if (manager.capacityPolicy(item) !== "quotas") throw new Error("(getMaxQuantityQuotas) impossible");
-		if (!isUITicket(item.product)) throw new Error("(getMaxQuantityQuotas) impossible");
-		const p = item.product;
-		const quotaManager = manager.quotaManager;
-		const ownDraw = feedQuotaPrecart(quotaManager, cart, preCart, item);
-		const cap = quotaManager.ticketCapacity(p.id, p.selectedTime, ownDraw);
-		const total = quotaManager.totalCapacity(p.id, p.selectedTime);
-		return {
-			max: Math.min(p.max_persons || 100, cap),
-			min: p.min_persons || 0,
-			bookedOut: cap === 0,
-			unavailable: total === 0
-		};
-	};
-	// src/lib/models/capacity/calculators/mantle.ts
-	/**
-	* Capacity for a Mantelticket — a verbatim port of the legacy Angular shop
-	* (`gomus-shop` `ticket.service.coffee`: `getNeededCapacityForTicket` +
-	* `getSelectableQuantitiesForTicket`).
-	*
-	* A mantle is gated off its OWN quota, exactly like a normal ticket, except one mantle
-	* draws `Σ(chosen sub-quantities)` capacity instead of one. So:
-	*
-	*   maxMantles = ⌊ mantleHeadroom / Σ(composition) ⌋   (divide only when Σ > 1)
-	*
-	* The sub-tickets' own quotas are never read — the shop API never exposes them, and the
-	* mantle's own quota already reflects the venue/exhibition contingent. The chosen
-	* composition is only the divisor. Best-effort (path a): the backend is the final authority
-	* at checkout for any sub constrained by a separate quota the mantle isn't on.
-	*/
-	var maxQuantity_Mantle = function(manager, cart, item, preCart) {
-		if (manager.capacityPolicy(item) !== "mantle") throw new Error("(maxQuantity_Mantle) impossible");
-		if (!isMantleTicket(item.product)) throw new Error("(maxQuantity_Mantle) impossible");
-		const p = item.product;
-		const quotaManager = manager.quotaManager;
-		const ownDraw = feedQuotaPrecart(quotaManager, cart, preCart, item);
-		const headroom = quotaManager.ticketCapacity(p.id, p.selectedTime, ownDraw);
-		const total = quotaManager.totalCapacity(p.id, p.selectedTime);
-		const perMantle = compositionSum(item);
-		const maxMantles = perMantle > 1 ? Math.floor(headroom / perMantle) : headroom;
-		return {
-			max: Math.min(p.max_persons || 100, maxMantles),
-			min: p.min_persons || 0,
-			bookedOut: maxMantles === 0,
-			unavailable: total === 0
-		};
-	};
-	/** Each sub's TicketCombination max_persons — the ceiling when no quota gates the mantle. */
-	var combinationSubMaxes = (p) => Object.fromEntries(subTicketDefs(p).map((s) => [s.id, s.max_persons]));
-	/**
-	* Capacity-aware ceilings for a mantle line's sub-ticket selectors, keyed by sub id.
-	*
-	* Growing a sub by one adds `quantity` seats to the line's draw (every mantle in the line gains
-	* one sub), so a sub may grow by at most ⌊spare / quantity⌋ above its CURRENT value, still
-	* bounded by its TicketCombination max_persons. `spare` is the quota headroom left after
-	* netting cart + preCart INCLUDING the sized line's own draw — unlike line sizing, nothing is
-	* credited back, because a mix edit spends seats on top of what the line already holds.
-	* Shrinking is never capacity-gated; min_persons stays the selector's floor.
-	*/
-	function maxSubQuantities(manager, cart, item, preCart) {
-		if (manager.capacityPolicy(item) !== "mantle") throw new Error("(maxSubQuantities) impossible");
-		if (!isMantleTicket(item.product)) throw new Error("(maxSubQuantities) impossible");
-		const p = item.product;
-		const quantity = item.quantity ?? 0;
-		let growth = Infinity;
-		if (quantity > 0) {
-			feedQuotaPrecart(manager.quotaManager, cart, preCart, item);
-			growth = Math.floor(manager.quotaManager.ticketCapacity(p.id, p.selectedTime, 0) / quantity);
-		}
-		return Object.fromEntries(subTicketDefs(p).map((s) => [s.id, Math.min(s.max_persons, (item.mantle?.composition?.[s.id] ?? 0) + growth)]));
-	}
-	// src/lib/models/eventTicket/UIEventTicket.svelte.ts
-	function isEventTicket(x) {
-		return x?.type === "Event";
-	}
-	function isScaleEventTicket(x) {
-		return isEventTicket(x) && x.subtype === "scale";
-	}
-	function isSeatEventTicket(x) {
-		return isEventTicket(x) && x.subtype === "seat";
-	}
-	function buildUIEventTicket(apiTicket, dateId, options) {
-		const product = {
-			type: "Event",
-			id: dateId,
-			tax_included: true,
-			...apiTicket
-		};
-		if (options?.date) {
-			const date = options.date;
-			options.date_title = date.title || "";
-			options.date_description = date.description || "";
-			options.event_title = date.event_title || "";
-			options.event_subtitle = date.event_sub_title || "";
-			options.price_title = apiTicket.title || "";
-			options.price_description = apiTicket.description || "";
-		}
-		return {
-			dateId,
-			minAvailableCapacity: 0,
-			selectedTime: "",
-			...options,
-			...product,
-			...apiTicket,
-			type: "Event",
-			subtype: eventTicketSubtype(apiTicket, options)
-		};
-	}
-	function eventTicketSubtype(apiTicket, options) {
-		if (options?.seat ?? apiTicket.seat) return "seat";
-		return apiTicket.scale_price_id === void 0 ? "flat" : "scale";
-	}
-	function createUIEventTicket(apiTicket, dateId, options) {
-		return buildUIEventTicket(apiTicket, dateId, options);
-	}
-	// src/lib/models/capacity/calculators/seats.ts
-	/**
-	* Calculates the maximum number of available seats for a given item in the cart and preCart.
-	*
-	* @param {CapacityManager} manager - Instance of CapacityManager containing seat information.
-	* @param {Cart} cart - The current shopping cart containing items.
-	* @param {CartItem} item - The specific cart item for which to calculate seat Quantity.
-	* @param {Cart} preCart - The pre-cart containing items that should also be considered.
-	*
-	* @return {number} The maximum number of available seats for the specific item after considering the cart and preCart.
-	* @throws {Error} Throws an error if the item's product is not a valid UI event ticket.
-	*/
-	var maxQuantity_Seats = function(manager, cart, item, preCart) {
-		if (manager.capacityPolicy(item) !== "seats") throw new Error("(getMaxQuantitySeats) impossible");
-		if (!isEventTicket(item.product)) throw new Error("(getMaxQuantitySeats) impossible");
-		const dateId = item.product.dateId;
-		const savedSeats = manager.allSeats[dateId];
-		if (!savedSeats) {
-			console.error("(getMaxQuantity) no seats found for dateId", dateId);
-			return {
-				max: 0,
-				min: 0,
-				unavailable: true,
-				bookedOut: false
-			};
-		}
-		const max_in_cart = Math.min(savedSeats.max || 100, savedSeats.max_per_registration || 100, savedSeats.available ?? 100);
-		const seats = {
-			max_per_registration: max_in_cart,
-			available: 100,
-			overbook: false,
-			...savedSeats
-		};
-		let available = max_in_cart;
-		if (seats.overbook) available = Math.min(seats.max || 100, seats.max_per_registration || 100);
-		const preCartTotal = preCart.totalQuantity;
-		const cartTotal = sum(cart.items.filter((i) => preCart.items.some((pi) => pi.uuid === i.uuid)), (i) => i.quantity);
-		const max = Math.max(available - cartTotal - preCartTotal + item.quantity, 0);
-		return {
-			max,
-			min: seats.min ?? 0,
-			unavailable: seats.available === 0,
-			bookedOut: max === 0
-		};
-	};
-	// src/lib/models/capacity/calculators/unlimited.ts
-	/** The cart line an item belongs to: a display row points at its base line, a real line is its own. */
-	var lineUuid = (item) => item.display?.reference_uuid ?? item.uuid;
-	/**
-	* Quantity the cart already holds on the line `item` lands on. `max_persons` caps one order item,
-	* and `cart.addItem` merges an add into the existing line with the same uuid — so a repeated add
-	* must be sized against what that line already carries. Skips `item` itself (the same identity
-	* self-exclusion as `feedQuotaPrecart`), so a line sized from its own cart — the cart stepper —
-	* never counts against itself, while coupon-split display rows of one base line count each
-	* other's share.
-	*/
-	function quantityOnLine(cart, item) {
-		const uuid = lineUuid(item);
-		return sum(cart.items.filter((i) => i !== item && lineUuid(i) === uuid), (i) => i.quantity ?? 0);
-	}
-	var maxQuantity_Unlimited = function(manager, cart, item, preCart) {
-		if (manager.capacityPolicy(item) !== "unlimited") throw new Error("(getMaxQuantityUnlimited) impossible");
-		const product = item.product;
-		if (!isUITicket(product)) return {
-			max: 100,
-			min: 0,
-			unavailable: false,
-			bookedOut: false
-		};
-		return {
-			max: Math.max(0, (product.max_persons ?? 100) - quantityOnLine(cart, item)),
-			min: product.min_persons ?? 0,
-			unavailable: false,
-			bookedOut: false
-		};
-	};
-	// src/lib/models/capacity/calculators/quotaManager/QuotaManager.ts
-	var quotaIdOf = (key) => key.split(":")[0];
-	var dayOf = (slot) => slot.slice(0, 10);
-	var withoutDays = (slots, days) => Object.fromEntries(Object.entries(slots).filter(([slot]) => !days.includes(dayOf(slot))));
-	/**
-	* Merges freshly loaded quotas into the known ones. For each ticket of a fresh quota, the slots of the
-	* answered date are replaced and other dates are kept. The backend leaves out slots that have passed,
-	* so a slot missing from the answer is dropped. `date` is the answered date; without it the date is
-	* read from the answer's slots, so an answer without slots then changes nothing.
-	*/
-	function mergeQuotas({ known, fresh, date }) {
-		const merged = { ...known };
-		for (const [key, quota] of Object.entries(fresh)) {
-			const days = date ? [date] : Object.keys(quota.capacities).map(dayOf);
-			for (const ticketId of quota.ticket_ids) {
-				const entryKey = `${quotaIdOf(key)}:${ticketId}`;
-				const old = merged[entryKey];
-				merged[entryKey] = {
-					ticket_ids: [ticketId],
-					capacities: {
-						...withoutDays(old?.capacities ?? {}, days),
-						...quota.capacities
-					},
-					total_capacities: {
-						...withoutDays(old?.total_capacities ?? {}, days),
-						...quota.total_capacities
-					}
-				};
-			}
-		}
-		return merged;
-	}
-	var drawsFrom = (draw, timeSlot) => !draw.time || draw.time === timeSlot || !!draw.wholeDay && draw.time.slice(0, 10) === timeSlot.slice(0, 10);
-	function createQuotaManager(quotas) {
-		return {
-			apiData: quotas,
-			_timeslots: [],
-			addQuotas(data, date) {
-				this._timeslots = [];
-				this.apiData = mergeQuotas({
-					known: this.apiData,
-					fresh: data,
-					date
-				});
-			},
-			precart: [],
-			clearPrecart() {
-				this.precart = [];
-				this._timeslots = [];
-			},
-			setPrecartItemQuantity(ticketId, quantity, slot = { time: "" }) {
-				this.precart = this.precart.filter((d) => d.ticketId !== ticketId);
-				this.addPrecartItemQuantity(ticketId, quantity, slot);
-			},
-			addPrecartItemQuantity(ticketId, quantity, slot = { time: "" }) {
-				this.precart.push({
-					ticketId,
-					quantity,
-					...slot
-				});
-				this._timeslots = [];
-			},
-			getPrecartItemQuantity(ticketId, timeSlot) {
-				return sum(this.precart.filter((d) => d.ticketId === ticketId && (!timeSlot || drawsFrom(d, timeSlot))), (d) => d.quantity);
-			},
-			/**
-			* a flat list of all timeslots and their capacities, respecting preCart.
-			*/
-			timeslots() {
-				if (this._timeslots.length === 0) {
-					const ticketsOnQuota = {};
-					for (const [key, cap] of Object.entries(this.apiData)) {
-						const id = quotaIdOf(key);
-						ticketsOnQuota[id] = unique([...ticketsOnQuota[id] ?? [], ...cap.ticket_ids]);
-					}
-					const drawnAt = {};
-					this._timeslots = Object.entries(this.apiData).flatMap(([key, cap]) => {
-						const quota = quotaIdOf(key);
-						const drawers = ticketsOnQuota[quota];
-						return Object.keys(cap.capacities).map((timeSlot) => {
-							const quotaSlot = `${quota}|${timeSlot}`;
-							drawnAt[quotaSlot] ??= sum(drawers.map((ticket) => this.getPrecartItemQuantity(ticket, timeSlot)));
-							return {
-								timeSlot,
-								quota,
-								capacity: cap.capacities[timeSlot] - drawnAt[quotaSlot],
-								tickets: cap.ticket_ids,
-								totalCapacity: cap.total_capacities[timeSlot]
-							};
-						});
-					});
-				}
-				return this._timeslots;
-			},
-			/**
-			* Filters timeslots based on timeslot or ticketId.
-			*
-			* If timeslot is provided, it will return the timeslot with the closest earlier timeSlot.
-			*/
-			filterBy({ timeslot, ticketId, date } = {}) {
-				let ret = this.timeslots();
-				if (ticketId) ret = ret.filter((x) => x.tickets.includes(ticketId));
-				if (timeslot) ret = ret.filter((x) => x.timeSlot === timeslot);
-				if (date) ret = ret.filter((x) => x.timeSlot.startsWith(date));
-				return ret.flatMap((x) => x.tickets.map((ticket) => ({
-					timeslot,
-					ticket,
-					quota: x.quota,
-					capacity: x.capacity,
-					totalCapacity: x.totalCapacity
-				})));
-			},
-			ticketCapacity(ticketId, timeslot, ownQuantity) {
-				ownQuantity ??= this.getPrecartItemQuantity(ticketId, timeslot);
-				const minCap = min$2(this.filterBy({
-					timeslot,
-					ticketId
-				}).map((x) => x.capacity)) ?? 0;
-				return Math.max(0, minCap + ownQuantity);
-			},
-			totalCapacity(ticketId, timeslot) {
-				return min$2(this.filterBy({
-					timeslot,
-					ticketId
-				}).map((x) => x.totalCapacity)) ?? 0;
-			},
-			timeslotsOn(date, ticketIds) {
-				let rows = this.timeslots().filter((x) => x.timeSlot.startsWith(date.toString()));
-				if (ticketIds) rows = rows.filter((x) => x.tickets.some((t) => ticketIds.includes(t)));
-				const bySlot = group(rows, (r) => r.timeSlot);
-				return Object.values(bySlot).map((slotRows) => {
-					return max$2(unique(slotRows.flatMap((r) => r.tickets)).map((t) => min$2(slotRows.filter((r) => r.tickets.includes(t)), (r) => r.capacity)).filter((r) => r !== null), (r) => r.capacity) ?? slotRows[0];
-				}).sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
-			}
-		};
-	}
-	// src/lib/models/cart/CartEvents.svelte.ts
-	function dispatchCartEvents(cart) {
-		let lastLength = 0;
-		effect_root(() => {
-			user_effect(() => {
-				if (cart.items.length === lastLength) return;
-				const event = cart.items.length > lastLength ? "go-cart-item-added" : "go-cart-item-removed";
-				lastLength = cart.items.length;
-				document.dispatchEvent(new CustomEvent(event, { detail: cart.items.length }));
-			});
-		});
-	}
-	// src/lib/helpers/utils.ts
-	function formatCurrency(priceCents) {
-		let format;
-		try {
-			format = new Intl.NumberFormat(shop.locale ?? "de", {
-				style: "currency",
-				currency: shop.currency ?? "EUR"
-			});
-		} catch {
-			format = new Intl.NumberFormat("de", {
-				style: "currency",
-				currency: "EUR"
-			});
-		}
-		return format.format((priceCents ?? 0) / 100);
-	}
-	/**
-	* Parses a comma-separated string of IDs into an array of positive numbers.
-	*
-	* This function takes a string containing comma-separated values and converts
-	* them into an array of positive integers. Invalid values (non-numeric, zero,
-	* or negative numbers) are filtered out.
-	*
-	* @param ids - A comma-separated string of IDs (e.g., "1,2,3" or "10, 20, 30")
-	* @returns An array of positive numbers if valid IDs are found, undefined otherwise
-	*
-	* @example
-	* ```ts
-	* parseIds("1,2,3") // Returns [1, 2, 3]
-	* parseIds("10, 20, 30") // Returns [10, 20, 30] (handles whitespace)
-	* parseIds("1,abc,3") // Returns [1, 3] (filters out invalid values)
-	* parseIds("0,-1,2") // Returns [2] (filters out zero and negative numbers)
-	* parseIds("") // Returns undefined
-	* parseIds(undefined) // Returns undefined
-	* parseIds("abc,def") // Returns undefined (no valid IDs)
-	* ```
-	*/
-	function parseIds(ids) {
-		if (!ids) return;
-		const parsed = ids.split(",").map((id) => id.trim()).map(Number).filter((num) => !isNaN(num) && num > 0);
-		return parsed.length > 0 ? parsed : void 0;
-	}
-	// src/lib/models/tour/UITour.svelte.ts
-	function isUITour(x) {
-		return x?.type === "Tour";
-	}
-	function createUITour(attributes, options) {
-		return {
-			...attributes,
-			type: "Tour",
-			description: "",
-			price_cents: attributes.totalPriceCents,
-			tax_included: true,
-			vat_pct: 0,
-			instanceKey: options?.instanceKey ?? crypto.randomUUID(),
-			wire: normalizeWireAttributes(attributes)
-		};
-	}
-	/**
-	* The tour's share of the tour_cart_item payload, normalized at construction:
-	* snake_case keys, absent optionals omitted. The backend derives participants
-	* from `quantity` but prices scale-priced tours from `quantities` — exactly
-	* one of the two is emitted so they can never diverge on the wire.
-	*/
-	function normalizeWireAttributes(attributes) {
-		const wire = { language_id: attributes.languageId };
-		if (attributes.quantities) wire.quantities = attributes.quantities;
-		else wire.quantity = attributes.participants;
-		if (attributes.gradeId != null) wire.grade_id = attributes.gradeId;
-		if (attributes.ageGroupId != null) wire.age_group_id = attributes.ageGroupId;
-		if (attributes.surcharges) wire.surcharges = attributes.surcharges;
-		if (attributes.equipment) wire.equipment = attributes.equipment;
-		if (attributes.attendees) wire.attendees = attributes.attendees;
-		if (attributes.customs) wire.customs = attributes.customs;
-		return wire;
-	}
-	/** Rebuilds a UITour from its localStorage JSON through the one construction path. */
-	function reviveUITour(persisted) {
-		const { type, description, price_cents, tax_included, vat_pct, instanceKey, wire, ...attributes } = persisted;
-		return createUITour({
-			...attributes,
-			totalPriceCents: price_cents
-		}, { instanceKey });
-	}
-	// src/lib/models/cart/CartItem.ts
-	var lastMantleKey = 0;
-	function createCartItem(product, options) {
-		const finalOptions = {
-			quantity: 0,
-			time: "",
-			...options ?? {}
-		};
-		if (isMantleTicket(product)) finalOptions.mantle = {
-			composition: finalOptions.mantle?.composition ?? Object.fromEntries(subTicketDefs(product).map((s) => [s.id, s.max_persons])),
-			key: finalOptions.mantle?.key ?? `mantle-${lastMantleKey++}`
-		};
-		return {
-			...finalOptions,
-			quantity: finalOptions.quantity ?? 0,
-			time: finalOptions.time ?? "",
-			reservation: finalOptions.reservation,
-			type: product.type,
-			product,
-			/**
-			* is passed to the Order API
-			*/
-			orderAttributes() {
-				const base = {
-					shipped_with_merchandise_id: null,
-					shipping_mode: "email",
-					id: this.product.id,
-					uuid: this.uuid
-				};
-				switch (product.type) {
-					case "Ticket": return {
-						...base,
-						time: this.time,
-						quantity: this.quantity,
-						...isMantleTicket(this.product) && this.mantle ? { sub_ticket_quantities: this.mantle.composition } : {},
-						...this.reservation ? { reservations: [this.reservation.token] } : {}
-					};
-					case "Event": switch (product.subtype) {
-						case "flat": return {
-							...base,
-							quantity: this.quantity
-						};
-						case "scale": return {
-							...base,
-							quantities: { [product.scale_price_id]: this.quantity }
-						};
-						case "seat": return {
-							...base,
-							seats: [{
-								seat_id: product.seat.id,
-								scale_price_id: product.scale_price_id
-							}],
-							...product.seat.reservationToken ? { reservation_token: product.seat.reservationToken } : {}
-						};
-						default: throw new Error(`(orderAttributes) Unhandled Event subtype: ${product}`);
-					}
-					case "Coupon": return {
-						...base,
-						quantity: this.quantity
-					};
-					case "Tour": return {
-						...base,
-						start_time: this.time,
-						...product.wire
-					};
-					default: throw new Error(`(orderAttributes) Unhandled product type: ${product}`);
-				}
-			},
-			get uuid() {
-				return this.type + "-" + this.product.id + this.subUId;
-			},
-			get subUId() {
-				const segments = [];
-				if (this.time) segments.push(`time: ${this.time}`);
-				if (isScaleEventTicket(this.product)) segments.push(`scale_price: ${this.product.scale_price_id}`);
-				if (isSeatEventTicket(this.product)) segments.push(`seat: ${this.product.seat.id}`);
-				if (isUITour(this.product)) segments.push(`tour: ${this.product.instanceKey}`);
-				if (this.display?.discounted) segments.push("discounted");
-				if (isMantleTicket(this.product) && this.mantle?.key) segments.push(`mantle_key: ${this.mantle.key}`);
-				if (this.voucher?.code) segments.push(`voucher_code: ${this.voucher.code}`);
-				return segments.length > 0 ? ` (${segments.join(", ")})` : "";
-			},
-			toString() {
-				return this.uuid + ":" + this.quantity;
-			},
-			get price_cents() {
-				const dynamicPrices = "dynamic_prices" in this.product ? this.product.dynamic_prices : null;
-				if (this.time && dynamicPrices?.[this.time] != null) return dynamicPrices[this.time];
-				return this.product.price_cents;
-			},
-			get price_formatted() {
-				return formatCurrency(this.price_cents);
-			},
-			get final_price_cents() {
-				const taxFactor = this.product.tax_included ? 1 : 1 + this.product.vat_pct / 100;
-				return this.price_cents * taxFactor;
-			},
-			get final_price_formatted() {
-				return formatCurrency(this.final_price_cents);
-			},
-			get total_price_cents() {
-				return this.quantity * this.final_price_cents;
-			},
-			get total_price_formatted() {
-				return formatCurrency(this.total_price_cents);
-			}
-		};
-	}
-	function isLocalStorageAvailable() {
-		return typeof window !== "undefined" && typeof localStorage !== "undefined";
-	}
-	function saveToLocalStorage(key, data) {
-		if (!isLocalStorageAvailable()) return;
-		try {
-			localStorage.setItem(key, JSON.stringify(data));
-		} catch (e) {
-			console.warn(`Failed to save to localStorage (${key}):`, e);
-		}
-	}
-	function loadFromLocalStorage$1(key) {
-		if (!isLocalStorageAvailable()) return null;
-		try {
-			const item = localStorage.getItem(key);
-			return item ? JSON.parse(item) : null;
-		} catch (e) {
-			console.warn(`Failed to load from localStorage (${key}):`, e);
-			return null;
-		}
-	}
-	function removeFromLocalStorage(key) {
-		if (!isLocalStorageAvailable()) return;
-		try {
-			localStorage.removeItem(key);
-		} catch (e) {
-			console.warn(`Failed to remove from localStorage (${key}):`, e);
-		}
-	}
-	// src/lib/models/coupon/UICoupon.svelte.ts
-	function isUICoupon(x) {
-		return x?.type === "Coupon";
-	}
-	/**
-	* A purchasable coupon (German "Wertgutschein" = value voucher / gift card).
-	*
-	* Unlike tickets and event prices, a coupon is a fixed-value product: the API
-	* returns predefined coupons and the order payload (`coupon_cart_item`) only
-	* carries `id` + `quantity`. `coupon_index` carries the shop content (`sub_title`,
-	* `description`) as nullable strings; `description` falls back to an empty string to
-	* satisfy the shared `BaseProduct` shape (and older backends that omit the field).
-	*/
-	function createUICoupon(apiCoupon) {
-		return {
-			...apiCoupon,
-			description: apiCoupon.description ?? "",
-			tax_included: true,
-			type: "Coupon"
-		};
-	}
 	// ../../node_modules/.pnpm/@internationalized+date@3.12.4/node_modules/@internationalized/date/dist/private/utils.mjs
 	function $09ec6a572d60460f$export$842a2cf37af977e1(amount, numerator) {
 		return amount - numerator * Math.floor(amount / numerator);
@@ -8804,6 +8123,715 @@ createHTML: (html) => {
 		if (min === 0 && max === 11) return "h11";
 		if (min === 12 && max === 11) return "h12";
 		throw new Error("Unexpected hour cycle result");
+	}
+	// src/lib/models/ticket/UITicket.svelte.ts
+	function isUITicket(x) {
+		return x?.type === "Ticket";
+	}
+	/**
+	* Mantle-ness is derived from the raw API fields already spread onto every
+	* UITicket — the base type stays pure (no `subTickets` field on non-mantles).
+	* A ticket is a mantle only when `is_mantle` is set AND it actually carries
+	* sub-tickets (the `sub_tickets` map is feature-flagged and may be empty).
+	*/
+	function isMantleTicket(x) {
+		const t = x;
+		return !!t && t.type === "Ticket" && t.is_mantle === true && !!t.sub_tickets && Object.keys(t.sub_tickets).length > 0;
+	}
+	/** Normalizes a mantle's raw `sub_tickets` map into ordered UI sub-ticket defs. */
+	function subTicketDefs(mantle) {
+		return Object.entries(mantle.sub_tickets ?? {}).map(([id, s]) => ({
+			id: Number(id),
+			title: s?.title ?? "",
+			description: s?.description ?? null,
+			min_persons: s?.min_persons ?? 0,
+			max_persons: s?.max_persons ?? 0
+		}));
+	}
+	function createUITicket(apiTicket, options) {
+		return {
+			...apiTicket,
+			selectedTime: options?.selectedTime ?? "",
+			type: "Ticket",
+			subtype: apiTicket.ticket_type === "normal" && apiTicket.free_timing ? "flex" : {
+				time_slot: "timeslot",
+				normal: "day",
+				annual: "annual"
+			}[apiTicket.ticket_type],
+			shop_order: apiTicket.shop_order ?? 0,
+			content: void 0
+		};
+	}
+	function initUITimeslotTickets(tickets, selectedTime = "") {
+		return sort(Object.values(tickets).map((ticket) => createUITicket(ticket, { selectedTime })), (f) => f.shop_order);
+	}
+	/**
+	* Day tickets (TC-04): each day quota keys its capacity at its OWN first-entry time, so
+	* capacity keys differ across quotas. The day 'time' must be derived per ticket — the
+	* first positive key of the ticket's own total_capacities — never from one global quota
+	* key. A ticket with capacity keys that are all zero is sold out and dropped. A ticket
+	* with no keys at all (no quota) is kept only when `fallbackTime` is given
+	* (events:admission:day, which uses the date's start time); otherwise it has no slot
+	* that date and is dropped (#179).
+	*/
+	function initUIDayTickets(tickets, fallbackTime) {
+		const ownDayTime = (t) => Object.keys(t.total_capacities ?? {}).find((key) => (t.total_capacities?.[key] ?? 0) > 0);
+		return sort(Object.values(tickets).filter((t) => ownDayTime(t) || fallbackTime && Object.keys(t.total_capacities ?? {}).length === 0).map((t) => createUITicket(t, { selectedTime: ownDayTime(t) ?? fallbackTime })), (f) => f.shop_order);
+	}
+	function filterAvailabletickets(tickets, selectedTime = "") {
+		let available = Object.entries(tickets);
+		if (selectedTime !== "") available = available.filter(([, t]) => t.total_capacities?.[selectedTime] && t.total_capacities[selectedTime] > 0);
+		return Object.fromEntries(available);
+	}
+	var BACKEND_TIME_ZONE = "Europe/Berlin";
+	function instantOnDay({ time, minutes }) {
+		return $58246871e4652552$export$5adfdab05168c219(time, BACKEND_TIME_ZONE).set({
+			hour: Math.floor(minutes / 60),
+			minute: minutes % 60,
+			second: 0,
+			millisecond: 0
+		}).toDate().getTime();
+	}
+	function startsAt({ ticket, time }) {
+		if (!ticket.entry_duration) return true;
+		const start = Date.parse(time);
+		if (start > instantOnDay({
+			time,
+			minutes: ticket.last_entry
+		})) return false;
+		return (start - instantOnDay({
+			time,
+			minutes: ticket.first_entry
+		})) / 6e4 % ticket.entry_duration === 0;
+	}
+	function filterTicketsStartingAt({ tickets, time }) {
+		const starting = Object.entries(tickets).filter(([, ticket]) => startsAt({
+			ticket,
+			time
+		}));
+		return Object.fromEntries(starting);
+	}
+	// src/lib/models/capacity/calculators/quotas.ts
+	/** Σ of a mantle's chosen sub-ticket quantities (the capacity one mantle draws); 0 otherwise. */
+	var compositionSum = (item) => sum(Object.values(item.mantle?.composition ?? {}));
+	/**
+	* Quota capacity one cart item draws — the single source of truth shared by every quota-based
+	* calculator (a verbatim parallel to the Angular shop's `getNeededCapacityForTicket`).
+	*
+	* A mantle draws `qty × Σ(composition)` capacity off its quota; everything else draws `qty`.
+	* Used both to net items out when sizing OTHER tickets on the same quota and as the basis for a
+	* mantle's own count.
+	*/
+	function neededCapacity(item) {
+		const qty = item.quantity ?? 0;
+		return isMantleTicket(item.product) ? qty * compositionSum(item) : qty;
+	}
+	/** The quota slot a cart line draws from — its booked time; a day line draws from its whole date. */
+	var precartSlot = (item) => ({
+		time: item.time || (isUITicket(item.product) ? item.product.selectedTime ?? "" : ""),
+		wholeDay: isUITicket(item.product) && item.product.subtype === "day"
+	});
+	/**
+	* Feed cart + preCart into the quota precart as *needed capacity*, so every item sharing a quota is
+	* netted out before sizing `item` — each at the slot it is booked on (`precartSlot`), so a line on
+	* another date or time never eats into the sized slot. `addPrecartItemQuantity` SUMS draws per
+	* id, so two lines of the same ticket id (e.g. two mantle lines with different mixes) both count
+	* instead of the last overwriting the rest. Returns the draw of the line being sized — captured
+	* by reference — so the caller credits back only its OWN draw via `ticketCapacity(..., ownDraw)`,
+	* never a sibling same-id line's (which must keep consuming, or the two oversell).
+	*/
+	function feedQuotaPrecart(quotaManager, cart, preCart, item) {
+		quotaManager.clearPrecart();
+		let ownDraw = 0;
+		for (const i of [...preCart.items, ...cart.items]) {
+			if (!isUITicket(i.product)) continue;
+			const draw = neededCapacity(i);
+			if (i === item) ownDraw = draw;
+			quotaManager.addPrecartItemQuantity(i.product.id, draw, precartSlot(i));
+		}
+		return ownDraw;
+	}
+	var maxQuantity_Quotas = function(manager, cart, item, preCart) {
+		if (manager.capacityPolicy(item) !== "quotas") throw new Error("(getMaxQuantityQuotas) impossible");
+		if (!isUITicket(item.product)) throw new Error("(getMaxQuantityQuotas) impossible");
+		const p = item.product;
+		const quotaManager = manager.quotaManager;
+		const ownDraw = feedQuotaPrecart(quotaManager, cart, preCart, item);
+		const cap = quotaManager.ticketCapacity(p.id, p.selectedTime, ownDraw);
+		const total = quotaManager.totalCapacity(p.id, p.selectedTime);
+		return {
+			max: Math.min(p.max_persons || 100, cap),
+			min: p.min_persons || 0,
+			bookedOut: cap === 0,
+			unavailable: total === 0
+		};
+	};
+	// src/lib/models/capacity/calculators/mantle.ts
+	/**
+	* Capacity for a Mantelticket — a verbatim port of the legacy Angular shop
+	* (`gomus-shop` `ticket.service.coffee`: `getNeededCapacityForTicket` +
+	* `getSelectableQuantitiesForTicket`).
+	*
+	* A mantle is gated off its OWN quota, exactly like a normal ticket, except one mantle
+	* draws `Σ(chosen sub-quantities)` capacity instead of one. So:
+	*
+	*   maxMantles = ⌊ mantleHeadroom / Σ(composition) ⌋   (divide only when Σ > 1)
+	*
+	* The sub-tickets' own quotas are never read — the shop API never exposes them, and the
+	* mantle's own quota already reflects the venue/exhibition contingent. The chosen
+	* composition is only the divisor. Best-effort (path a): the backend is the final authority
+	* at checkout for any sub constrained by a separate quota the mantle isn't on.
+	*/
+	var maxQuantity_Mantle = function(manager, cart, item, preCart) {
+		if (manager.capacityPolicy(item) !== "mantle") throw new Error("(maxQuantity_Mantle) impossible");
+		if (!isMantleTicket(item.product)) throw new Error("(maxQuantity_Mantle) impossible");
+		const p = item.product;
+		const quotaManager = manager.quotaManager;
+		const ownDraw = feedQuotaPrecart(quotaManager, cart, preCart, item);
+		const headroom = quotaManager.ticketCapacity(p.id, p.selectedTime, ownDraw);
+		const total = quotaManager.totalCapacity(p.id, p.selectedTime);
+		const perMantle = compositionSum(item);
+		const maxMantles = perMantle > 1 ? Math.floor(headroom / perMantle) : headroom;
+		return {
+			max: Math.min(p.max_persons || 100, maxMantles),
+			min: p.min_persons || 0,
+			bookedOut: maxMantles === 0,
+			unavailable: total === 0
+		};
+	};
+	/** Each sub's TicketCombination max_persons — the ceiling when no quota gates the mantle. */
+	var combinationSubMaxes = (p) => Object.fromEntries(subTicketDefs(p).map((s) => [s.id, s.max_persons]));
+	/**
+	* Capacity-aware ceilings for a mantle line's sub-ticket selectors, keyed by sub id.
+	*
+	* Growing a sub by one adds `quantity` seats to the line's draw (every mantle in the line gains
+	* one sub), so a sub may grow by at most ⌊spare / quantity⌋ above its CURRENT value, still
+	* bounded by its TicketCombination max_persons. `spare` is the quota headroom left after
+	* netting cart + preCart INCLUDING the sized line's own draw — unlike line sizing, nothing is
+	* credited back, because a mix edit spends seats on top of what the line already holds.
+	* Shrinking is never capacity-gated; min_persons stays the selector's floor.
+	*/
+	function maxSubQuantities(manager, cart, item, preCart) {
+		if (manager.capacityPolicy(item) !== "mantle") throw new Error("(maxSubQuantities) impossible");
+		if (!isMantleTicket(item.product)) throw new Error("(maxSubQuantities) impossible");
+		const p = item.product;
+		const quantity = item.quantity ?? 0;
+		let growth = Infinity;
+		if (quantity > 0) {
+			feedQuotaPrecart(manager.quotaManager, cart, preCart, item);
+			growth = Math.floor(manager.quotaManager.ticketCapacity(p.id, p.selectedTime, 0) / quantity);
+		}
+		return Object.fromEntries(subTicketDefs(p).map((s) => [s.id, Math.min(s.max_persons, (item.mantle?.composition?.[s.id] ?? 0) + growth)]));
+	}
+	// src/lib/models/eventTicket/UIEventTicket.svelte.ts
+	function isEventTicket(x) {
+		return x?.type === "Event";
+	}
+	function isScaleEventTicket(x) {
+		return isEventTicket(x) && x.subtype === "scale";
+	}
+	function isSeatEventTicket(x) {
+		return isEventTicket(x) && x.subtype === "seat";
+	}
+	function buildUIEventTicket(apiTicket, dateId, options) {
+		const product = {
+			type: "Event",
+			id: dateId,
+			tax_included: true,
+			...apiTicket
+		};
+		if (options?.date) {
+			const date = options.date;
+			options.date_title = date.title || "";
+			options.date_description = date.description || "";
+			options.event_title = date.event_title || "";
+			options.event_subtitle = date.event_sub_title || "";
+			options.price_title = apiTicket.title || "";
+			options.price_description = apiTicket.description || "";
+		}
+		return {
+			dateId,
+			minAvailableCapacity: 0,
+			selectedTime: "",
+			...options,
+			...product,
+			...apiTicket,
+			type: "Event",
+			subtype: eventTicketSubtype(apiTicket, options)
+		};
+	}
+	function eventTicketSubtype(apiTicket, options) {
+		if (options?.seat ?? apiTicket.seat) return "seat";
+		return apiTicket.scale_price_id === void 0 ? "flat" : "scale";
+	}
+	function createUIEventTicket(apiTicket, dateId, options) {
+		return buildUIEventTicket(apiTicket, dateId, options);
+	}
+	// src/lib/models/capacity/calculators/seats.ts
+	/**
+	* Calculates the maximum number of available seats for a given item in the cart and preCart.
+	*
+	* @param {CapacityManager} manager - Instance of CapacityManager containing seat information.
+	* @param {Cart} cart - The current shopping cart containing items.
+	* @param {CartItem} item - The specific cart item for which to calculate seat Quantity.
+	* @param {Cart} preCart - The pre-cart containing items that should also be considered.
+	*
+	* @return {number} The maximum number of available seats for the specific item after considering the cart and preCart.
+	* @throws {Error} Throws an error if the item's product is not a valid UI event ticket.
+	*/
+	var maxQuantity_Seats = function(manager, cart, item, preCart) {
+		if (manager.capacityPolicy(item) !== "seats") throw new Error("(getMaxQuantitySeats) impossible");
+		if (!isEventTicket(item.product)) throw new Error("(getMaxQuantitySeats) impossible");
+		const dateId = item.product.dateId;
+		const savedSeats = manager.allSeats[dateId];
+		if (!savedSeats) {
+			console.error("(getMaxQuantity) no seats found for dateId", dateId);
+			return {
+				max: 0,
+				min: 0,
+				unavailable: true,
+				bookedOut: false
+			};
+		}
+		const max_in_cart = Math.min(savedSeats.max || 100, savedSeats.max_per_registration || 100, savedSeats.available ?? 100);
+		const seats = {
+			max_per_registration: max_in_cart,
+			available: 100,
+			overbook: false,
+			...savedSeats
+		};
+		let available = max_in_cart;
+		if (seats.overbook) available = Math.min(seats.max || 100, seats.max_per_registration || 100);
+		const preCartTotal = preCart.totalQuantity;
+		const cartTotal = sum(cart.items.filter((i) => preCart.items.some((pi) => pi.uuid === i.uuid)), (i) => i.quantity);
+		const max = Math.max(available - cartTotal - preCartTotal + item.quantity, 0);
+		return {
+			max,
+			min: seats.min ?? 0,
+			unavailable: seats.available === 0,
+			bookedOut: max === 0
+		};
+	};
+	// src/lib/models/capacity/calculators/unlimited.ts
+	/** The cart line an item belongs to: a display row points at its base line, a real line is its own. */
+	var lineUuid = (item) => item.display?.reference_uuid ?? item.uuid;
+	/**
+	* Quantity the cart already holds on the line `item` lands on. `max_persons` caps one order item,
+	* and `cart.addItem` merges an add into the existing line with the same uuid — so a repeated add
+	* must be sized against what that line already carries. Skips `item` itself (the same identity
+	* self-exclusion as `feedQuotaPrecart`), so a line sized from its own cart — the cart stepper —
+	* never counts against itself, while coupon-split display rows of one base line count each
+	* other's share.
+	*/
+	function quantityOnLine(cart, item) {
+		const uuid = lineUuid(item);
+		return sum(cart.items.filter((i) => i !== item && lineUuid(i) === uuid), (i) => i.quantity ?? 0);
+	}
+	var maxQuantity_Unlimited = function(manager, cart, item, preCart) {
+		if (manager.capacityPolicy(item) !== "unlimited") throw new Error("(getMaxQuantityUnlimited) impossible");
+		const product = item.product;
+		if (!isUITicket(product)) return {
+			max: 100,
+			min: 0,
+			unavailable: false,
+			bookedOut: false
+		};
+		return {
+			max: Math.max(0, (product.max_persons ?? 100) - quantityOnLine(cart, item)),
+			min: product.min_persons ?? 0,
+			unavailable: false,
+			bookedOut: false
+		};
+	};
+	// src/lib/models/capacity/calculators/quotaManager/QuotaManager.ts
+	var quotaIdOf = (key) => key.split(":")[0];
+	var dayOf = (slot) => slot.slice(0, 10);
+	var withoutDays = (slots, days) => Object.fromEntries(Object.entries(slots).filter(([slot]) => !days.includes(dayOf(slot))));
+	/**
+	* Merges freshly loaded quotas into the known ones. For each ticket of a fresh quota, the slots of the
+	* answered date are replaced and other dates are kept. The backend leaves out slots that have passed,
+	* so a slot missing from the answer is dropped. `date` is the answered date; without it the date is
+	* read from the answer's slots, so an answer without slots then changes nothing.
+	*/
+	function mergeQuotas({ known, fresh, date }) {
+		const merged = { ...known };
+		for (const [key, quota] of Object.entries(fresh)) {
+			const days = date ? [date] : Object.keys(quota.capacities).map(dayOf);
+			for (const ticketId of quota.ticket_ids) {
+				const entryKey = `${quotaIdOf(key)}:${ticketId}`;
+				const old = merged[entryKey];
+				merged[entryKey] = {
+					ticket_ids: [ticketId],
+					capacities: {
+						...withoutDays(old?.capacities ?? {}, days),
+						...quota.capacities
+					},
+					total_capacities: {
+						...withoutDays(old?.total_capacities ?? {}, days),
+						...quota.total_capacities
+					}
+				};
+			}
+		}
+		return merged;
+	}
+	var drawsFrom = (draw, timeSlot) => !draw.time || draw.time === timeSlot || !!draw.wholeDay && draw.time.slice(0, 10) === timeSlot.slice(0, 10);
+	function createQuotaManager(quotas) {
+		return {
+			apiData: quotas,
+			_timeslots: [],
+			addQuotas(data, date) {
+				this._timeslots = [];
+				this.apiData = mergeQuotas({
+					known: this.apiData,
+					fresh: data,
+					date
+				});
+			},
+			precart: [],
+			clearPrecart() {
+				this.precart = [];
+				this._timeslots = [];
+			},
+			setPrecartItemQuantity(ticketId, quantity, slot = { time: "" }) {
+				this.precart = this.precart.filter((d) => d.ticketId !== ticketId);
+				this.addPrecartItemQuantity(ticketId, quantity, slot);
+			},
+			addPrecartItemQuantity(ticketId, quantity, slot = { time: "" }) {
+				this.precart.push({
+					ticketId,
+					quantity,
+					...slot
+				});
+				this._timeslots = [];
+			},
+			getPrecartItemQuantity(ticketId, timeSlot) {
+				return sum(this.precart.filter((d) => d.ticketId === ticketId && (!timeSlot || drawsFrom(d, timeSlot))), (d) => d.quantity);
+			},
+			/**
+			* a flat list of all timeslots and their capacities, respecting preCart.
+			*/
+			timeslots() {
+				if (this._timeslots.length === 0) {
+					const ticketsOnQuota = {};
+					for (const [key, cap] of Object.entries(this.apiData)) {
+						const id = quotaIdOf(key);
+						ticketsOnQuota[id] = unique([...ticketsOnQuota[id] ?? [], ...cap.ticket_ids]);
+					}
+					const drawnAt = {};
+					this._timeslots = Object.entries(this.apiData).flatMap(([key, cap]) => {
+						const quota = quotaIdOf(key);
+						const drawers = ticketsOnQuota[quota];
+						return Object.keys(cap.capacities).map((timeSlot) => {
+							const quotaSlot = `${quota}|${timeSlot}`;
+							drawnAt[quotaSlot] ??= sum(drawers.map((ticket) => this.getPrecartItemQuantity(ticket, timeSlot)));
+							return {
+								timeSlot,
+								quota,
+								capacity: cap.capacities[timeSlot] - drawnAt[quotaSlot],
+								tickets: cap.ticket_ids,
+								totalCapacity: cap.total_capacities[timeSlot]
+							};
+						});
+					});
+				}
+				return this._timeslots;
+			},
+			/**
+			* Filters timeslots based on timeslot or ticketId.
+			*
+			* If timeslot is provided, it will return the timeslot with the closest earlier timeSlot.
+			*/
+			filterBy({ timeslot, ticketId, date } = {}) {
+				let ret = this.timeslots();
+				if (ticketId) ret = ret.filter((x) => x.tickets.includes(ticketId));
+				if (timeslot) ret = ret.filter((x) => x.timeSlot === timeslot);
+				if (date) ret = ret.filter((x) => x.timeSlot.startsWith(date));
+				return ret.flatMap((x) => x.tickets.map((ticket) => ({
+					timeslot,
+					ticket,
+					quota: x.quota,
+					capacity: x.capacity,
+					totalCapacity: x.totalCapacity
+				})));
+			},
+			ticketCapacity(ticketId, timeslot, ownQuantity) {
+				ownQuantity ??= this.getPrecartItemQuantity(ticketId, timeslot);
+				const minCap = min$2(this.filterBy({
+					timeslot,
+					ticketId
+				}).map((x) => x.capacity)) ?? 0;
+				return Math.max(0, minCap + ownQuantity);
+			},
+			totalCapacity(ticketId, timeslot) {
+				return min$2(this.filterBy({
+					timeslot,
+					ticketId
+				}).map((x) => x.totalCapacity)) ?? 0;
+			},
+			timeslotsOn(date, ticketIds) {
+				let rows = this.timeslots().filter((x) => x.timeSlot.startsWith(date.toString()));
+				if (ticketIds) rows = rows.filter((x) => x.tickets.some((t) => ticketIds.includes(t)));
+				const bySlot = group(rows, (r) => r.timeSlot);
+				return Object.values(bySlot).map((slotRows) => {
+					return max$2(unique(slotRows.flatMap((r) => r.tickets)).map((t) => min$2(slotRows.filter((r) => r.tickets.includes(t)), (r) => r.capacity)).filter((r) => r !== null), (r) => r.capacity) ?? slotRows[0];
+				}).sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
+			}
+		};
+	}
+	// src/lib/models/cart/CartEvents.svelte.ts
+	function dispatchCartEvents(cart) {
+		let lastLength = 0;
+		effect_root(() => {
+			user_effect(() => {
+				if (cart.items.length === lastLength) return;
+				const event = cart.items.length > lastLength ? "go-cart-item-added" : "go-cart-item-removed";
+				lastLength = cart.items.length;
+				document.dispatchEvent(new CustomEvent(event, { detail: cart.items.length }));
+			});
+		});
+	}
+	// src/lib/helpers/utils.ts
+	function formatCurrency(priceCents) {
+		let format;
+		try {
+			format = new Intl.NumberFormat(shop.locale ?? "de", {
+				style: "currency",
+				currency: shop.currency ?? "EUR"
+			});
+		} catch {
+			format = new Intl.NumberFormat("de", {
+				style: "currency",
+				currency: "EUR"
+			});
+		}
+		return format.format((priceCents ?? 0) / 100);
+	}
+	/**
+	* Parses a comma-separated string of IDs into an array of positive numbers.
+	*
+	* This function takes a string containing comma-separated values and converts
+	* them into an array of positive integers. Invalid values (non-numeric, zero,
+	* or negative numbers) are filtered out.
+	*
+	* @param ids - A comma-separated string of IDs (e.g., "1,2,3" or "10, 20, 30")
+	* @returns An array of positive numbers if valid IDs are found, undefined otherwise
+	*
+	* @example
+	* ```ts
+	* parseIds("1,2,3") // Returns [1, 2, 3]
+	* parseIds("10, 20, 30") // Returns [10, 20, 30] (handles whitespace)
+	* parseIds("1,abc,3") // Returns [1, 3] (filters out invalid values)
+	* parseIds("0,-1,2") // Returns [2] (filters out zero and negative numbers)
+	* parseIds("") // Returns undefined
+	* parseIds(undefined) // Returns undefined
+	* parseIds("abc,def") // Returns undefined (no valid IDs)
+	* ```
+	*/
+	function parseIds(ids) {
+		if (!ids) return;
+		const parsed = ids.split(",").map((id) => id.trim()).map(Number).filter((num) => !isNaN(num) && num > 0);
+		return parsed.length > 0 ? parsed : void 0;
+	}
+	// src/lib/models/tour/UITour.svelte.ts
+	function isUITour(x) {
+		return x?.type === "Tour";
+	}
+	function createUITour(attributes, options) {
+		return {
+			...attributes,
+			type: "Tour",
+			description: "",
+			price_cents: attributes.totalPriceCents,
+			tax_included: true,
+			vat_pct: 0,
+			instanceKey: options?.instanceKey ?? crypto.randomUUID(),
+			wire: normalizeWireAttributes(attributes)
+		};
+	}
+	/**
+	* The tour's share of the tour_cart_item payload, normalized at construction:
+	* snake_case keys, absent optionals omitted. The backend derives participants
+	* from `quantity` but prices scale-priced tours from `quantities` — exactly
+	* one of the two is emitted so they can never diverge on the wire.
+	*/
+	function normalizeWireAttributes(attributes) {
+		const wire = { language_id: attributes.languageId };
+		if (attributes.quantities) wire.quantities = attributes.quantities;
+		else wire.quantity = attributes.participants;
+		if (attributes.gradeId != null) wire.grade_id = attributes.gradeId;
+		if (attributes.ageGroupId != null) wire.age_group_id = attributes.ageGroupId;
+		if (attributes.surcharges) wire.surcharges = attributes.surcharges;
+		if (attributes.equipment) wire.equipment = attributes.equipment;
+		if (attributes.attendees) wire.attendees = attributes.attendees;
+		if (attributes.customs) wire.customs = attributes.customs;
+		return wire;
+	}
+	/** Rebuilds a UITour from its localStorage JSON through the one construction path. */
+	function reviveUITour(persisted) {
+		const { type, description, price_cents, tax_included, vat_pct, instanceKey, wire, ...attributes } = persisted;
+		return createUITour({
+			...attributes,
+			totalPriceCents: price_cents
+		}, { instanceKey });
+	}
+	// src/lib/models/cart/CartItem.ts
+	var lastMantleKey = 0;
+	function createCartItem(product, options) {
+		const finalOptions = {
+			quantity: 0,
+			time: "",
+			...options ?? {}
+		};
+		if (isMantleTicket(product)) finalOptions.mantle = {
+			composition: finalOptions.mantle?.composition ?? Object.fromEntries(subTicketDefs(product).map((s) => [s.id, s.max_persons])),
+			key: finalOptions.mantle?.key ?? `mantle-${lastMantleKey++}`
+		};
+		return {
+			...finalOptions,
+			quantity: finalOptions.quantity ?? 0,
+			time: finalOptions.time ?? "",
+			reservation: finalOptions.reservation,
+			type: product.type,
+			product,
+			/**
+			* is passed to the Order API
+			*/
+			orderAttributes() {
+				const base = {
+					shipped_with_merchandise_id: null,
+					shipping_mode: "email",
+					id: this.product.id,
+					uuid: this.uuid
+				};
+				switch (product.type) {
+					case "Ticket": return {
+						...base,
+						time: this.time,
+						quantity: this.quantity,
+						...isMantleTicket(this.product) && this.mantle ? { sub_ticket_quantities: this.mantle.composition } : {},
+						...this.reservation ? { reservations: [this.reservation.token] } : {}
+					};
+					case "Event": switch (product.subtype) {
+						case "flat": return {
+							...base,
+							quantity: this.quantity
+						};
+						case "scale": return {
+							...base,
+							quantities: { [product.scale_price_id]: this.quantity }
+						};
+						case "seat": return {
+							...base,
+							seats: [{
+								seat_id: product.seat.id,
+								scale_price_id: product.scale_price_id
+							}],
+							...product.seat.reservationToken ? { reservation_token: product.seat.reservationToken } : {}
+						};
+						default: throw new Error(`(orderAttributes) Unhandled Event subtype: ${product}`);
+					}
+					case "Coupon": return {
+						...base,
+						quantity: this.quantity
+					};
+					case "Tour": return {
+						...base,
+						start_time: this.time,
+						...product.wire
+					};
+					default: throw new Error(`(orderAttributes) Unhandled product type: ${product}`);
+				}
+			},
+			get uuid() {
+				return this.type + "-" + this.product.id + this.subUId;
+			},
+			get subUId() {
+				const segments = [];
+				if (this.time) segments.push(`time: ${this.time}`);
+				if (isScaleEventTicket(this.product)) segments.push(`scale_price: ${this.product.scale_price_id}`);
+				if (isSeatEventTicket(this.product)) segments.push(`seat: ${this.product.seat.id}`);
+				if (isUITour(this.product)) segments.push(`tour: ${this.product.instanceKey}`);
+				if (this.display?.discounted) segments.push("discounted");
+				if (isMantleTicket(this.product) && this.mantle?.key) segments.push(`mantle_key: ${this.mantle.key}`);
+				if (this.voucher?.code) segments.push(`voucher_code: ${this.voucher.code}`);
+				return segments.length > 0 ? ` (${segments.join(", ")})` : "";
+			},
+			toString() {
+				return this.uuid + ":" + this.quantity;
+			},
+			get price_cents() {
+				const dynamicPrices = "dynamic_prices" in this.product ? this.product.dynamic_prices : null;
+				if (this.time && dynamicPrices?.[this.time] != null) return dynamicPrices[this.time];
+				return this.product.price_cents;
+			},
+			get price_formatted() {
+				return formatCurrency(this.price_cents);
+			},
+			get final_price_cents() {
+				const taxFactor = this.product.tax_included ? 1 : 1 + this.product.vat_pct / 100;
+				return this.price_cents * taxFactor;
+			},
+			get final_price_formatted() {
+				return formatCurrency(this.final_price_cents);
+			},
+			get total_price_cents() {
+				return this.quantity * this.final_price_cents;
+			},
+			get total_price_formatted() {
+				return formatCurrency(this.total_price_cents);
+			}
+		};
+	}
+	function isLocalStorageAvailable() {
+		return typeof window !== "undefined" && typeof localStorage !== "undefined";
+	}
+	function saveToLocalStorage(key, data) {
+		if (!isLocalStorageAvailable()) return;
+		try {
+			localStorage.setItem(key, JSON.stringify(data));
+		} catch (e) {
+			console.warn(`Failed to save to localStorage (${key}):`, e);
+		}
+	}
+	function loadFromLocalStorage$1(key) {
+		if (!isLocalStorageAvailable()) return null;
+		try {
+			const item = localStorage.getItem(key);
+			return item ? JSON.parse(item) : null;
+		} catch (e) {
+			console.warn(`Failed to load from localStorage (${key}):`, e);
+			return null;
+		}
+	}
+	function removeFromLocalStorage(key) {
+		if (!isLocalStorageAvailable()) return;
+		try {
+			localStorage.removeItem(key);
+		} catch (e) {
+			console.warn(`Failed to remove from localStorage (${key}):`, e);
+		}
+	}
+	// src/lib/models/coupon/UICoupon.svelte.ts
+	function isUICoupon(x) {
+		return x?.type === "Coupon";
+	}
+	/**
+	* A purchasable coupon (German "Wertgutschein" = value voucher / gift card).
+	*
+	* Unlike tickets and event prices, a coupon is a fixed-value product: the API
+	* returns predefined coupons and the order payload (`coupon_cart_item`) only
+	* carries `id` + `quantity`. `coupon_index` carries the shop content (`sub_title`,
+	* `description`) as nullable strings; `description` falls back to an empty string to
+	* satisfy the shared `BaseProduct` shape (and older backends that omit the field).
+	*/
+	function createUICoupon(apiCoupon) {
+		return {
+			...apiCoupon,
+			description: apiCoupon.description ?? "",
+			tax_included: true,
+			type: "Coupon"
+		};
 	}
 	// src/lib/models/cart/localStorage.svelte.ts
 	var KEY$7 = "go-cart";
@@ -39172,7 +39200,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			...filters
 		}));
 		shop.capacityManager.addQuotas(quotas);
-		return initUITimeslotTickets(filterAvailabletickets(tickets, selectedTime), selectedTime);
+		return initUITimeslotTickets(filterTicketsStartingAt({
+			tickets: filterAvailabletickets(tickets, selectedTime),
+			time: selectedTime
+		}), selectedTime);
 	}
 	var filter$14 = {
 		name: "ticket:timeslot",

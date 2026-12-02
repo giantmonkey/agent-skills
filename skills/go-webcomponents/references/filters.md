@@ -35,6 +35,8 @@ Sell timeslot tickets — visitor picks a date, a timeslot, then quantities.
 - `selected-date` on `<go-ticket-selection>` — set when the visitor picks a date in `<go-calendar>`; the timeslot picker stays hidden until then.
 - `selected-timeslot` on `<go-ticket-selection>` — set when the visitor picks an entry time in `<go-timeslots>`; ticket quantities render only after.
 
+**Ticket scope:** at the chosen entry time, a ticket is offered only if that time is one of its own start times: its first entry of the day, then once per time window, up to its last entry. This matters when tickets with different time windows share one quota. `<go-timeslots>` then lists the entry times of all of them, and a 30-minute ticket whose first entry is 10:00 is offered at 10:00, 10:30, 11:00 and so on, but not at 10:15 or 10:45, where only the 15-minute ticket appears.
+
 **Renders:** `<go-calendar>`, `<go-timeslots>`, `<go-tickets>`.
 
 ## Example
@@ -62,7 +64,7 @@ Sell timeslot tickets — visitor picks a date, a timeslot, then quantities.
 
 Since `v4.14.0`
 
-When you build the date and time pickers yourself, add a timeslot ticket straight to the cart. A `time` — the start of the chosen timeslot as a full ISO date-time — is required; sold-out or over-capacity requests reject:
+When you build the date and time pickers yourself, add a timeslot ticket straight to the cart. A `time` — one of the ticket's own start times, as a full ISO date-time — is required. Sold-out or over-capacity requests reject, and so does a `time` the ticket does not start at (`not available`):
 
 ```js
 const uuid = await go.cart.addItem({
