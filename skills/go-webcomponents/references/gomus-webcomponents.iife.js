@@ -10506,6 +10506,11 @@ createHTML: (html) => {
 		return !!seat.reservationToken;
 	}
 	// src/lib/stores/shop.svelte.ts
+	var addressPlaceholders = {
+		addr_street: "n/a",
+		addr_zip: "n/a",
+		addr_city: "n/a"
+	};
 	var NOT_SIGNED_IN = { error: {
 		success: false,
 		errors: ["Not signed in"]
@@ -10793,9 +10798,7 @@ createHTML: (html) => {
 		signUp(params, asGuest = false) {
 			params = assign({
 				addr_addressat: "",
-				addr_street: "n/a",
-				addr_zip: "n/a",
-				addr_city: "n/a",
+				...addressPlaceholders,
 				level: asGuest ? CustomerLevels.SHOP_GUEST : CustomerLevels.SHOP
 			}, params);
 			let requiredFields = [
@@ -16234,7 +16237,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				ticket_sale_id: details.ticketSaleId,
 				start_at: form.details.formData.start_at,
 				personalizations: personalizationForms.map((detail, index) => {
-					const customer = omit(detail.formData, ["email_confirmation"]);
+					const customer = {
+						...addressPlaceholders,
+						...omit(detail.formData, ["email_confirmation"])
+					};
 					return {
 						id: details.ticketSale?.personalizations[index].id,
 						customer

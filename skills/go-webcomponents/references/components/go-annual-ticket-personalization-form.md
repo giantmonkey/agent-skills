@@ -61,6 +61,10 @@ When the ticket requires a photo, add a file `<go-field key="photo" required>` i
 `<go-personalization-form>`. A photo is uploaded per personalization and the submit is blocked
 until every required photo is present.
 
+The address fields are optional _(Since `v4.37.1`)_. For a `street`, `postcode` or `city` that
+the form leaves out, or that is not `required` and stays empty, the component sends `n/a`, as the
+guest checkout does.
+
 ## Attributes
 
 `<go-annual-ticket-personalization>`:
@@ -145,10 +149,10 @@ Show content only once the order has loaded:
 
 Set these with `go.config({ urls: { … }, forms: { … } })` to wire the journey together:
 
-| Option                                       | Purpose                                                                                                                                                                                                    |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `urls.annualTicketPersonalizationForm`       | `(token, ticketSaleId) => url` — target of the list’s “Personalize” link                                                                                                                                   |
-| `urls.annualTicketPersonalizationFormSubmit` | `(token) => url` — where the form navigates after a successful submit                                                                                                                                      |
+| Option                                       | Purpose                                                                                                                                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `urls.annualTicketPersonalizationForm`       | `(token, ticketSaleId) => url` — target of the list’s “Personalize” link                                                                                                                                |
+| `urls.annualTicketPersonalizationFormSubmit` | `(token) => url` — where the form navigates after a successful submit                                                                                                                                   |
 | `forms.personalization.beforeSubmit`         | `(data) => void` — optional hook run after a successful finalize. **Deprecated:** it still runs as before, but logs a deprecation warning to the browser console every time it runs _(Since `v4.30.0`)_ |
 
 ## Localization
