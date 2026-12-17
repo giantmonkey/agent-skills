@@ -188,9 +188,10 @@ calendar render nothing.
 Optional date string (`YYYY-MM-DD`, e.g. `"2026-05-20"`). When provided, that date is pre-selected
 and the selection behaves as if the visitor had picked it in `<go-calendar>`: a nested calendar
 opens at that date's month with the day shown as selected, follows later changes to the attribute,
-and keeps a `selected-timeslot` you provide alongside it. _(Calendar preselection since
-`v4.20.1`.)_ The attribute is reflected: it updates when the visitor picks a day, so you can
-read the current date from the element via `el.getAttribute('selected-date')`.
+and keeps a `selected-timeslot` you provide alongside it. A later change to another day clears a
+`selected-timeslot` of the old day. _(Calendar preselection since `v4.20.1`.)_ The attribute is
+reflected: it updates when the visitor picks a day, so you can read the current date from the
+element via `el.getAttribute('selected-date')`.
 
 ### selectedTimeslot
 
@@ -204,11 +205,11 @@ current timeslot directly from the element via `el.getAttribute('selected-timesl
 The events originate in the subcomponents and bubble, so you can listen for them on
 `<go-ticket-selection>` itself:
 
-| Event                  | Description                                                                                      | `detail`                                                                                                        | bubbles |
-| ---------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------- |
-| `go-date-select`       | The selected date changes; also fires once on load, before anything is selected                  | `{ selected }` — the picked date, `undefined` before the first selection; `String(selected)` gives `YYYY-MM-DD` | yes     |
-| `go-timeslot-select`   | A timeslot becomes selected — by a click, or auto-selected when the date's only slot is bookable | `{ selected }` — the chosen slot's start time as an ISO 8601 string                                             | yes     |
-| `go-tour-price-change` | The prices of a group tour booking changed — see `<go-tour-prices>` _(Since `v4.35.0`)_          | `{ totalPriceCents, quantities, surcharges }`                                                                   | yes     |
+| Event                  | Description                                                                                      | `detail`                                                                | bubbles |
+| ---------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------- |
+| `go-date-select`       | The selected date changes, by a click or from the `selected-date` attribute                      | `{ selected }` — the picked date; `String(selected)` gives `YYYY-MM-DD` | yes     |
+| `go-timeslot-select`   | A timeslot becomes selected — by a click, or auto-selected when the date's only slot is bookable | `{ selected }` — the chosen slot's start time as an ISO 8601 string     | yes     |
+| `go-tour-price-change` | The prices of a group tour booking changed — see `<go-tour-prices>` _(Since `v4.35.0`)_          | `{ totalPriceCents, quantities, surcharges }`                           | yes     |
 
 ```js
 document

@@ -43816,11 +43816,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const previousMonth = /* @__PURE__ */ user_derived(() => monthName(calendarClass().startAt.subtract({ months: 1 })));
 		const nextMonth = /* @__PURE__ */ user_derived(() => monthName(calendarClass().startAt.add({ months: 1 })));
 		user_effect(() => {
-			if (!calendarClass().selected) return;
-			get$2(root)?.dispatchEvent(new CustomEvent("go-date-select", {
-				detail: { selected: calendarClass().selected },
+			const selected = calendarClass().selected;
+			const element = get$2(root);
+			if (!selected) return;
+			untrack(() => element?.dispatchEvent(new CustomEvent("go-date-select", {
+				detail: { selected },
 				bubbles: true
-			}));
+			})));
 		});
 		var $$exports = {
 			details,
@@ -44081,10 +44083,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const date = get$2(ticketSelectionDetails)?.selectedDate;
 			if (!date) return;
 			untrack(() => {
-				if (!ticketsCalendar.selected || ticketsCalendar.selected.compare(date) !== 0) {
-					ticketsCalendar.selected = date;
-					ticketsCalendar.startAt = date;
-				}
+				const previous = ticketsCalendar.selected;
+				if (previous && previous.compare(date) === 0) return;
+				ticketsCalendar.selected = date;
+				ticketsCalendar.startAt = date;
+				if (previous && !get$2(ticketSelectionDetails).selectedTimeslot?.startsWith(date.toString())) get$2(ticketSelectionDetails).selectedTimeslot = void 0;
 			});
 		});
 		user_effect(() => {

@@ -4,6 +4,27 @@ What changed for integrators, newest first. Each entry lists New / Changed / Dep
 
 ---
 
+# v4.37.2
+
+_Released 2026-12-17_
+
+Calendar fixes: picking a date in `<go-calendar>` now sends a single `go-date-select` event, and
+a `selected-date` you change later is followed.
+
+## Fixed
+
+- Clicking a day in `<go-calendar>` (inside `<go-ticket-selection>`) used to fire
+  `go-date-select` more than once. Your listener got the same date several times in a row. It
+  now fires once per click, so handlers that track analytics or load data on date change no
+  longer run again. It also no longer fires again later when state your listener
+  reads changes, such as the headcount.
+- Changing the `selected-date` attribute of `<go-ticket-selection>` after the visitor had picked
+  a day used to snap back to the picked day. The calendar now follows the new date and fires
+  `go-date-select` once. A `selected-timeslot` of the old day is cleared; one you set for the
+  new day in the same step stays.
+
+---
+
 # v4.37.0
 
 _Released 2026-12-02_
