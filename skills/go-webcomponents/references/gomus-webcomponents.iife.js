@@ -9954,9 +9954,17 @@ createHTML: (html) => {
 			day: "numeric"
 		}
 	};
+	/**
+	* The locale dates and times are shown in. Intl reads a bare `en` as US English (M/D/Y, 12h
+	* clock), which reads wrong to the shops' European visitors, so `en` is shown as British English.
+	*/
+	function dateLocale(locale) {
+		if (locale === "en") return "en-GB";
+		return locale;
+	}
 	function formatTime(value, locale) {
 		const zoned = $58246871e4652552$export$5adfdab05168c219(value, "Europe/Berlin");
-		return new $12a3c853105e5a70$export$ad991b66133851cf(locale, {
+		return new $12a3c853105e5a70$export$ad991b66133851cf(dateLocale(locale), {
 			timeZone: zoned.timeZone,
 			hour: "numeric",
 			minute: "numeric"
@@ -9964,7 +9972,7 @@ createHTML: (html) => {
 	}
 	function formatDate(isoDateString, preset, locale) {
 		const zoned = $58246871e4652552$export$5adfdab05168c219(isoDateString instanceof Date ? isoDateString.toISOString() : isoDateString, "Europe/Berlin");
-		return new $12a3c853105e5a70$export$ad991b66133851cf(locale, {
+		return new $12a3c853105e5a70$export$ad991b66133851cf(dateLocale(locale), {
 			timeZone: zoned.timeZone,
 			...DATE_FORMAT_PRESETS[preset]
 		}).format(zoned.toDate());
@@ -36562,7 +36570,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		var fragment = comment();
 		var node = first_child(fragment);
 		{
-			let $0 = /* @__PURE__ */ user_derived(() => shop.locale || "de");
+			let $0 = /* @__PURE__ */ user_derived(() => dateLocale(shop.locale));
 			let $1 = /* @__PURE__ */ user_derived(() => shop.t("datepicker.aria.select"));
 			component(node, () => Date_picker, ($$anchor, DatePicker_Root) => {
 				DatePicker_Root($$anchor, {
@@ -43895,7 +43903,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		let calendarClass = prop($$props, "calendarClass", 7);
 		let root = /* @__PURE__ */ state(void 0);
 		const details = calendarClass();
-		const monthName = (date) => new $12a3c853105e5a70$export$ad991b66133851cf(shop.locale, { month: "long" }).format(date.toDate($ad063034c8620db8$export$aa8b41735afcabd2()));
+		const monthName = (date) => new $12a3c853105e5a70$export$ad991b66133851cf(dateLocale(shop.locale), { month: "long" }).format(date.toDate($ad063034c8620db8$export$aa8b41735afcabd2()));
 		const previousMonth = /* @__PURE__ */ user_derived(() => monthName(calendarClass().startAt.subtract({ months: 1 })));
 		const nextMonth = /* @__PURE__ */ user_derived(() => monthName(calendarClass().startAt.add({ months: 1 })));
 		user_effect(() => {
@@ -44105,7 +44113,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				});
 				append($$anchor, fragment);
 			};
-			let $0 = /* @__PURE__ */ user_derived(() => shop.t("datepicker.aria.select"));
+			let $0 = /* @__PURE__ */ user_derived(() => dateLocale(shop.locale));
+			let $1 = /* @__PURE__ */ user_derived(() => shop.t("datepicker.aria.select"));
 			component(node, () => Calendar$1, ($$anchor, Calendar_Root) => {
 				Calendar_Root($$anchor, {
 					weekdayFormat: "long",
@@ -44113,13 +44122,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					preventDeselect: true,
 					type: "single",
 					get locale() {
-						return shop.locale;
+						return get$2($0);
 					},
 					isDateDisabled: (date) => calendarClass().isDateDisabled(date),
 					isDateUnavailable: (date) => calendarClass().isDateUnavailable(date),
 					disableDaysOutsideMonth: false,
 					get calendarLabel() {
-						return get$2($0);
+						return get$2($1);
 					},
 					class: "go-calendar-root",
 					get value() {

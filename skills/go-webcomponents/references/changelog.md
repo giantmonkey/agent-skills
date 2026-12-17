@@ -4,6 +4,22 @@ What changed for integrators, newest first. Each entry lists New / Changed / Dep
 
 ---
 
+# v4.39.0
+
+_Released 2026-12-17_
+
+English shops now show dates and times in British format.
+
+## Changed (behavior)
+
+- With `locale="en"`, dates and times are shown in British English instead of US English: day
+  before month (`18/09/2026`, was `9/18/2026`) and a 24-hour clock (`14:30`, was `2:30 PM`). This
+  applies to the date fields in forms (the visitor types the day first), the ticket calendar (weeks
+  now start on Monday), the timeslot pickers, and the dates and times in `<go-cart>` and
+  `<go-order>`. The locale sent to go~mus stays `en`, so texts and ticket PDFs are unchanged.
+
+---
+
 # v4.38.0
 
 _Released 2026-12-17_
