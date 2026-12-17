@@ -119,6 +119,25 @@ When a ticket carries a subtitle, it renders inside the row's title cell as its 
 }
 ```
 
+### Ticket title
+
+Since `v4.38.0`
+
+To show a different ticket title here than in the cart and the order, set a `ticketTitle`
+callback with `go.config`. It gets the title and the element that shows it (`'tickets'`,
+`'cart'` or `'order'`) and returns the title to show there. In `<go-tickets>` it applies to the
+ticket title and, for event tickets, to the price title (`.go-tickets-item-title-product-title`):
+
+```js
+// "Admission Ticket Upper Belvedere" is listed as "Admission Ticket";
+// the cart and the order keep the full title
+go.config({
+  ticketTitle: (title, { element }) => (element === 'tickets' ? title.replace(' Upper Belvedere', '') : title),
+})
+```
+
+See `go.config` in **The Go Interface** for the details.
+
 ### Quantity control
 
 Each listed ticket renders an accessible `− qty +` quantity stepper
@@ -316,12 +335,12 @@ The `go-tickets-empty` component displays your own markup while there is nothing
 
 ## Localization
 
-| Key                             | Purpose                                                                                                                                    |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Key                             | Purpose                                                                                                                                 |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `product.detail.table.title`    | Header — title column. Default: `Ticket`. _(Shipped default since `v4.30.1`; before that a shop without the key rendered the raw key.)_ |
-| `product.detail.table.desc`     | Header — description column                                                                                                                |
-| `product.detail.table.price`    | Header — price column                                                                                                                      |
-| `product.detail.table.quantity` | Header — quantity column                                                                                                                   |
-| `quantity.decrease`             | Accessible name of the stepper's `−` button                                                                                                |
-| `quantity.increase`             | Accessible name of the stepper's `+` button                                                                                                |
-| `ticket.list.additionalInfo`    | Accessible name of the per-ticket info button                                                                                              |
+| `product.detail.table.desc`     | Header — description column                                                                                                             |
+| `product.detail.table.price`    | Header — price column                                                                                                                   |
+| `product.detail.table.quantity` | Header — quantity column                                                                                                                |
+| `quantity.decrease`             | Accessible name of the stepper's `−` button                                                                                             |
+| `quantity.increase`             | Accessible name of the stepper's `+` button                                                                                             |
+| `ticket.list.additionalInfo`    | Accessible name of the per-ticket info button                                                                                           |

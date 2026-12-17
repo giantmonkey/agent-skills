@@ -34,7 +34,7 @@ These components emit no custom events.
 Everything renders in light DOM — target the tags and these classes:
 
 - `.go-order-breakdown-count`, `.go-order-breakdown-product`, `.go-order-breakdown-item-price` — cells of each line item
-- `.go-order-item-title` — product title
+- `.go-order-item-title` — product title. For tickets you can change the title shown here with the `ticketTitle` callback of `go.config` — see **The Go Interface** _(Since `v4.38.0`)_
 - `.go-order-item-subtitle` — ticket subtitle, shown under the title when the ticket has one _(Since `v4.11.0`)_
 - `.go-order-item-quantities` — the `quantity x label` price rows
 - `.go-order-item-participants` — participants line of a tour booking _(Since `v4.3.0`)_
@@ -86,7 +86,7 @@ Displays the order's invoice ID.
 | `common.calendar`        | Text for calendar link                                                              | -                                          |
 | `common.personalize`     | Text for the annual-ticket personalization link                                     | -                                          |
 | `common.table.donation`  | Fallback label for a donation row without a configured campaign _(Since `v4.15.0`)_ | -                                          |
-| `cart.item.participants` | Participants line of a tour booking; ships a default _(Since `v4.35.0`)_         | {"{{count}}"} - the number of participants |
-| `tour.select.*.label`    | Labels of a tour booking's language and age group _(Since `v4.35.0`)_            | -                                          |
+| `cart.item.participants` | Participants line of a tour booking; ships a default _(Since `v4.35.0`)_            | {"{{count}}"} - the number of participants |
+| `tour.select.*.label`    | Labels of a tour booking's language and age group _(Since `v4.35.0`)_               | -                                          |
 
 - {"{{value}}"} — words in double brackets are automatically replaced with real values when the text is displayed, as long as the translation supports it.

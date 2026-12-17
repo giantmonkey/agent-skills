@@ -8356,6 +8356,7 @@ createHTML: (html) => {
 			...options,
 			...product,
 			...apiTicket,
+			title: apiTicket.title ?? "",
 			type: "Event",
 			subtype: eventTicketSubtype(apiTicket, options)
 		};
@@ -9359,6 +9360,7 @@ createHTML: (html) => {
 		quantityStepperAtMinimum: "remove",
 		ticketReservations: false,
 		ticketReservationExpiry: "keep",
+		ticketTitle: (title) => title,
 		experimental: { includeCustomerCategoryTickets: false }
 	};
 	var ConfigStoreSvelte = class {
@@ -17411,7 +17413,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var root_2$24 = /* @__PURE__ */ from_html(`<span class="go-cart-item-title" data-testid="cart-item-title"><span class="go-cart-item-title-event-title"> </span><!><span class="go-cart-item-title-ticket-title"> </span></span><!>`, 1);
 	function Event$2($$anchor, $$props) {
 		push($$props, true);
-		let cartItem = prop($$props, "cartItem", 7);
+		let cartItem = prop($$props, "cartItem", 7), title = prop($$props, "title", 7);
 		if (!isEventTicket(cartItem().product)) throw new Error("Product is not an event ticket");
 		const product = cartItem().product;
 		var $$exports = {
@@ -17420,6 +17422,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			},
 			set cartItem($$value) {
 				cartItem($$value);
+				flushSync();
+			},
+			get title() {
+				return title();
+			},
+			set title($$value) {
+				title($$value);
 				flushSync();
 			}
 		};
@@ -17461,12 +17470,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		});
 		template_effect(() => {
 			set_text(text, product.event_title);
-			set_text(text_3, product.title);
+			set_text(text_3, title());
 		});
 		append($$anchor, fragment);
 		return pop($$exports);
 	}
-	create_custom_element(Event$2, { cartItem: {} }, [], [], { mode: "open" });
+	create_custom_element(Event$2, {
+		cartItem: {},
+		title: {}
+	}, [], [], { mode: "open" });
 	// src/components/cart/components/itemTitles/Ticket.svelte
 	var root$70 = /* @__PURE__ */ from_html(`<span class="go-cart-item-subtitle" data-testid="cart-item-subtitle"> </span>`);
 	var root_1$33 = /* @__PURE__ */ from_html(`<span class="go-cart-item-time" data-testid="cart-item-time"> </span>`);
@@ -17474,13 +17486,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var root_3$15 = /* @__PURE__ */ from_html(`<span class="go-cart-item-title" data-testid="cart-item-title"> </span> <!> <!>`, 1);
 	function Ticket($$anchor, $$props) {
 		push($$props, true);
-		let cartItem = prop($$props, "cartItem", 7);
+		let cartItem = prop($$props, "cartItem", 7), title = prop($$props, "title", 7);
 		var $$exports = {
 			get cartItem() {
 				return cartItem();
 			},
 			set cartItem($$value) {
 				cartItem($$value);
+				flushSync();
+			},
+			get title() {
+				return title();
+			},
+			set title($$value) {
+				title($$value);
 				flushSync();
 			}
 		};
@@ -17519,11 +17538,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if_block(node_1, ($$render) => {
 			if (cartItem().time) $$render(consequent_2);
 		});
-		template_effect(() => set_text(text, cartItem().product.title));
+		template_effect(() => set_text(text, title()));
 		append($$anchor, fragment);
 		return pop($$exports);
 	}
-	create_custom_element(Ticket, { cartItem: {} }, [], [], { mode: "open" });
+	create_custom_element(Ticket, {
+		cartItem: {},
+		title: {}
+	}, [], [], { mode: "open" });
 	// src/lib/models/tour/priceName.ts
 	function priceName({ title, description }) {
 		if (!description) return title ?? "";
@@ -18062,6 +18084,31 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		onDecrementBelowMin: {},
 		onChange: {}
 	}, [], [], { mode: "open" });
+	// src/lib/helpers/ticketTitle.ts
+	function displayTicketTitle({ title, element }) {
+		const ticketTitle = configStore.config.ticketTitle;
+		if (typeof ticketTitle !== "function") return title;
+		try {
+			const shown = ticketTitle(title, { element });
+			if (typeof shown === "string") return shown;
+			console.error("(go.config) ticketTitle must return a string, got:", shown);
+		} catch (error) {
+			console.error("(go.config) ticketTitle threw an error", error);
+		}
+		return title;
+	}
+	function displayProductTitle({ product, element }) {
+		switch (product.type) {
+			case "Ticket":
+			case "Event": return displayTicketTitle({
+				title: product.title,
+				element
+			});
+			case "Coupon": return product.title;
+			case "Tour": return product.title;
+			default: return product;
+		}
+	}
 	// ../../node_modules/.pnpm/dompurify@3.4.17/node_modules/dompurify/dist/purify.es.mjs
 	/*! @license DOMPurify 3.4.17 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.4.17/LICENSE */
 	function _OverloadYield(e, d) {
@@ -20724,15 +20771,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* flat-price event's price row carries no title (the row IS the event) — naming
 	* the control from product.title alone left it unnamed (WI #141).
 	*
-	* Locale comes in as a parameter — shared/ components stay store-agnostic (WI #151).
+	* `title` is the product title the row shows (after the shop's `ticketTitle` callback),
+	* and the locale comes in as a parameter — shared/ components stay store-agnostic (WI #151).
 	*/
-	function quantityLabel(item, locale) {
+	function quantityLabel({ item, title, locale }) {
 		const { product } = item;
 		return isEventTicket(product) ? [
 			product.event_title,
 			item.time && formatTime(item.time, locale),
-			product.title
-		].filter(Boolean).join(" - ") : product.title;
+			title
+		].filter(Boolean).join(" - ") : title;
 	}
 	// src/components/cart/components/Item.svelte
 	var root$65 = /* @__PURE__ */ from_html(`<span class="go-cart-item-reservation" role="timer" data-testid="cart-item-reservation"> </span>`);
@@ -20753,6 +20801,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		let subMaxes = /* @__PURE__ */ state(proxy({}));
 		const itemInMaincart = /* @__PURE__ */ user_derived(() => shop.cart?.items.find((item) => item.uuid === (displayItem().display?.reference_uuid ?? displayItem().uuid)));
 		const mantleProduct = /* @__PURE__ */ user_derived(() => isMantleTicket(displayItem().product) ? displayItem().product : null);
+		const title = /* @__PURE__ */ user_derived(() => displayProductTitle({
+			product: displayItem().product,
+			element: "cart"
+		}));
 		const emptyCart = createCart();
 		user_effect(() => {
 			shop.cart?.items.map((i) => i.quantity);
@@ -20825,9 +20877,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			var consequent_1 = ($$anchor) => {
 				var fragment_2 = root_1$29();
 				var node_2 = first_child(fragment_2);
-				Ticket(node_2, { get cartItem() {
-					return displayItem();
-				} });
+				Ticket(node_2, {
+					get cartItem() {
+						return displayItem();
+					},
+					get title() {
+						return get$2(title);
+					}
+				});
 				var node_3 = sibling(node_2, 2);
 				var consequent = ($$anchor) => {
 					var span = root$65();
@@ -20844,9 +20901,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				append($$anchor, fragment_2);
 			};
 			var consequent_2 = ($$anchor) => {
-				Event$2($$anchor, { get cartItem() {
-					return displayItem();
-				} });
+				Event$2($$anchor, {
+					get cartItem() {
+						return displayItem();
+					},
+					get title() {
+						return get$2(title);
+					}
+				});
 			};
 			var consequent_3 = ($$anchor) => {
 				Coupon$1($$anchor, { get cartItem() {
@@ -20919,7 +20981,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			var alternate_1 = ($$anchor) => {
 				{
 					let $0 = /* @__PURE__ */ user_derived(() => displayItem().quantity ?? 0);
-					let $1 = /* @__PURE__ */ user_derived(() => quantityLabel(displayItem(), shop.locale));
+					let $1 = /* @__PURE__ */ user_derived(() => quantityLabel({
+						item: displayItem(),
+						title: get$2(title),
+						locale: shop.locale
+					}));
 					QuantityControl($$anchor, {
 						get value() {
 							return get$2($0);
@@ -20990,7 +21056,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					}
 				});
 				reset(ul_1);
-				template_effect(() => set_attribute(ul_1, "aria-label", get$2(mantleProduct).title));
+				template_effect(() => set_attribute(ul_1, "aria-label", get$2(title)));
 				append($$anchor, ul_1);
 			};
 			if_block(node_7, ($$render) => {
@@ -40822,7 +40888,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		each(node_1, 17, () => item().attributes.quantities, (scalePrice) => scalePrice.id, ($$anchor, scalePrice) => {
 			var fragment_1 = root_1$14();
 			var text_3 = only_child(sibling(first_child(fragment_1), 2));
-			template_effect(() => set_text(text_3, `${get$2(scalePrice).quantity ?? ""} x ${get$2(scalePrice).title ?? ""}`));
+			template_effect(($0) => set_text(text_3, `${get$2(scalePrice).quantity ?? ""} x ${$0 ?? ""}`), [() => displayTicketTitle({
+				title: get$2(scalePrice).title ?? "",
+				element: "order"
+			})]);
 			append($$anchor, fragment_1);
 		});
 		var a = sibling(node_1, 2);
@@ -41048,10 +41117,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				reset(ul);
 				reset(article);
 				reset(li);
-				template_effect(($0) => {
-					set_text(text, item().attributes.title);
-					set_text(text_8, $0);
-				}, [() => formatCurrency(item().price_cents)]);
+				template_effect(($0, $1) => {
+					set_text(text, $0);
+					set_text(text_8, $1);
+				}, [() => displayTicketTitle({
+					title: item().attributes.title,
+					element: "order"
+				}), () => formatCurrency(item().price_cents)]);
 				append($$anchor, li);
 			});
 			append($$anchor, fragment_1);
@@ -41104,11 +41176,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			reset(ul_1);
 			reset(article_1);
 			reset(li_6);
-			template_effect(($0) => {
+			template_effect(($0, $1) => {
 				set_text(text_11, item().attributes.quantity);
-				set_text(text_12, item().attributes.title);
-				set_text(text_16, $0);
-			}, [() => formatCurrency(item().price_cents)]);
+				set_text(text_12, $0);
+				set_text(text_16, $1);
+			}, [() => displayTicketTitle({
+				title: item().attributes.title,
+				element: "order"
+			}), () => formatCurrency(item().price_cents)]);
 			append($$anchor, li_6);
 		};
 		if_block(node, ($$render) => {
@@ -43185,14 +43260,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			var text_1 = only_child(sibling(span, 2), true);
 			template_effect(($0) => {
 				set_text(text, `${item().product.event_title ?? ""} - ${$0 ?? ""}`);
-				set_text(text_1, item().product.title);
+				set_text(text_1, get$2(title));
 			}, [() => shop.formatTime(item().time)]);
 			append($$anchor, fragment);
 		};
 		const default_title = ($$anchor) => {
 			next();
 			var text_2 = text$1();
-			template_effect(() => set_text(text_2, item().product.title));
+			template_effect(() => set_text(text_2, get$2(title)));
 			append($$anchor, text_2);
 		};
 		let item = prop($$props, "item", 7), details = prop($$props, "details", 7);
@@ -43215,6 +43290,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		function updateSub(subId, quantity) {
 			if (item().mantle) item().mantle.composition[subId] = quantity;
 		}
+		const title = /* @__PURE__ */ user_derived(() => displayProductTitle({
+			product: item().product,
+			element: "tickets"
+		}));
 		let titleSnippet = default_title;
 		if (isEventTicket(item().product)) titleSnippet = scaled_title;
 		var $$exports = {
@@ -43291,7 +43370,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			var li_6 = sibling(li_5, 2);
 			var node_5 = child(li_6);
 			{
-				let $0 = /* @__PURE__ */ user_derived(() => quantityLabel(item(), shop.locale));
+				let $0 = /* @__PURE__ */ user_derived(() => quantityLabel({
+					item: item(),
+					title: get$2(title),
+					locale: shop.locale
+				}));
 				QuantityControl(node_5, {
 					get value() {
 						return item().quantity;
@@ -43332,7 +43415,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					}
 				});
 				reset(ul_1);
-				template_effect(() => set_attribute(ul_1, "aria-label", get$2(mantleProduct).title));
+				template_effect(() => set_attribute(ul_1, "aria-label", get$2(title)));
 				append($$anchor, ul_1);
 			};
 			if_block(node_6, ($$render) => {

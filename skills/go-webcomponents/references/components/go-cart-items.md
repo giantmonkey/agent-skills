@@ -110,6 +110,7 @@ The `go-submit` event is covered in _Submitting the cart_ below.
 Each subcomponent renders stable class hooks:
 
 - `.go-cart-item` — one per cart line; `.go-cart-item-price-original` (struck-through pre-discount price) and `.go-cart-item-price-discounted` appear when a line is discounted
+- `.go-cart-item-title` — the line's title. For ticket lines you can change the title shown here with the `ticketTitle` callback of `go.config` — see **The Go Interface** _(Since `v4.38.0`)_
 - `.go-cart-item-subtitle` — a ticket's subtitle, rendered beneath the title when the ticket has one _(Since `v4.11.0`)_; coupon lines render theirs the same way _(Since `v4.25.0`)_
 - `.go-cart-item-participants` — the participant-count label on a tour line; `.go-cart-item-custom` — one per `key: value` custom-field line _(Since `v4.3.0`)_
 - `.go-cart-item-booking-detail` — one per choice of a tour booking (language, age group, school class); `.go-cart-item-surcharge` — one per optional surcharge taken _(Since `v4.35.0`)_
@@ -491,21 +492,21 @@ The `go-cart` component uses the following translation keys for its interface an
 
 ### Cart Table
 
-| Key                           | Purpose                                                                             |
-| ----------------------------- | ----------------------------------------------------------------------------------- |
-| `cart.content.table.desc`     | Description/Title column header                                                     |
-| `cart.content.table.price`    | Price column header                                                                 |
-| `cart.content.table.quantity` | Quantity column header                                                              |
-| `cart.content.table.total`    | Total column header                                                                 |
-| `cart.content.table.edit`     | Quantity-selector aria-label                                                        |
+| Key                           | Purpose                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------- |
+| `cart.content.table.desc`     | Description/Title column header                                                  |
+| `cart.content.table.price`    | Price column header                                                              |
+| `cart.content.table.quantity` | Quantity column header                                                           |
+| `cart.content.table.total`    | Total column header                                                              |
+| `cart.content.table.edit`     | Quantity-selector aria-label                                                     |
 | `cart.item.participants`      | Participant count on a tour line; ships a default _(Since `v4.35.0`)_            |
 | `tour.select.*.label`         | Labels of a tour line's language, age group and school class _(Since `v4.35.0`)_ |
-| `cart.item.remove`            | Item and donation remove-button text (default `✕`)                                  |
-| `cart.item.aria.removeItem`   | Item and donation remove-button `aria-label`                                        |
-| `cart.coupons.remove`         | Coupon remove-button aria-label                                                     |
-| `cart.donation.title`         | Donation row title fallback, used when the campaign no longer resolves              |
-| `quantity.remove`             | Accessible name of the `−` button when it acts as the remove control                |
-| `quantity.remove.label`       | Visible label of that remove control (default `✕`)                                  |
+| `cart.item.remove`            | Item and donation remove-button text (default `✕`)                               |
+| `cart.item.aria.removeItem`   | Item and donation remove-button `aria-label`                                     |
+| `cart.coupons.remove`         | Coupon remove-button aria-label                                                  |
+| `cart.donation.title`         | Donation row title fallback, used when the campaign no longer resolves           |
+| `quantity.remove`             | Accessible name of the `−` button when it acts as the remove control             |
+| `quantity.remove.label`       | Visible label of that remove control (default `✕`)                               |
 
 ### Ticket reservations
 

@@ -4,6 +4,34 @@ What changed for integrators, newest first. Each entry lists New / Changed / Dep
 
 ---
 
+# v4.38.0
+
+_Released 2026-12-17_
+
+You can now change the ticket titles the components show, for example a shorter title in the
+ticket list and the full title in the cart. Without the new setting your pages work as before.
+
+## New
+
+- `go.config({ ticketTitle })`: a callback that changes the ticket title a component shows. It
+  is called as `ticketTitle(title, { element })` and returns the title to show. `element` says
+  where the title is shown: `'tickets'` (`<go-tickets>`), `'cart'` (`<go-cart>`) or `'order'`
+  (`<go-order>`). It applies to ticket titles and to the price title of event tickets. Subtitles,
+  bundle sub-tickets, coupons, tours, merchandise, donations and event titles stay as they are.
+  If the callback throws or returns something that is not a string, the original title is shown
+  and the error is logged to the console. The callback only changes what the components show:
+  the order and the confirmation email keep the title from go~mus.
+
+  ```js
+  // "Admission Ticket Upper Belvedere" is listed as "Admission Ticket";
+  // the cart and the order keep the full title
+  go.config({
+    ticketTitle: (title, { element }) => (element === 'tickets' ? title.replace(' Upper Belvedere', '') : title),
+  })
+  ```
+
+---
+
 # v4.37.2
 
 _Released 2026-12-17_
