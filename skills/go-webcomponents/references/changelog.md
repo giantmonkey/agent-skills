@@ -4,6 +4,18 @@ What changed for integrators, newest first. Each entry lists New / Changed / Dep
 
 ---
 
+# v4.39.1
+
+_Released 2026-12-18_
+
+This release lets the bundle load again in Chrome below 94 and Safari below 16.4.
+
+## Fixed
+
+- In Chrome below 94 and Safari below 16.4, the browser rejected the whole gomus-webcomponents bundle because of one piece of newer syntax, so no `<go-*>` component rendered at all. This includes Android in-app browsers that run on older Chrome versions. That syntax is gone and the build now stops if it comes back, so the bundle loads in these browsers again. Single features can still need a newer browser. The built-in `<go-form form-id="…">` forms are unchanged: `addressCreate`, `addressUpdate`, `profileUpdate`, `passwordUpdate` and `passwordResetRequest` work as before, and your own `go.config` form overrides still take precedence.
+
+---
+
 # v4.39.0
 
 _Released 2026-12-17_

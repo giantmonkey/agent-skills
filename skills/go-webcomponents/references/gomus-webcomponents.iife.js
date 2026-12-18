@@ -16013,134 +16013,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		static defineFields(fields) {
 			configStore.default({ fields });
 		}
-		static {
-			Forms.defineFields(allFields);
-			Forms.defineForm({
-				id: "addressCreate",
-				apiAction: "createCustomerAddress",
-				submitLabel: "user.addresses.add",
-				successMessage: "user.addresses.createSuccess",
-				fields: [
-					{
-						key: "addressType",
-						required: false
-					},
-					{
-						key: "customerAddressee",
-						required: false
-					},
-					{
-						key: "customerStreet",
-						required: true
-					},
-					{
-						key: "customerZip",
-						required: true
-					},
-					{
-						key: "customerCity",
-						required: true
-					},
-					{
-						key: "customerCountry",
-						required: false
-					},
-					{
-						key: "email",
-						required: false
-					}
-				]
-			});
-			Forms.defineForm({
-				id: "addressUpdate",
-				apiAction: "updateCustomerAddress",
-				submitLabel: "user.addresses.save",
-				successMessage: "user.addresses.updateSuccess",
-				fields: [
-					{
-						key: "customerAddressee",
-						required: false
-					},
-					{
-						key: "customerStreet",
-						required: false
-					},
-					{
-						key: "customerZip",
-						required: false
-					},
-					{
-						key: "customerCity",
-						required: false
-					},
-					{
-						key: "customerCountry",
-						required: false
-					},
-					{
-						key: "email",
-						required: false
-					}
-				]
-			});
-			Forms.defineForm({
-				id: "profileUpdate",
-				apiAction: "updateCustomer",
-				submitLabel: "user.addresses.save",
-				successMessage: "user.profile.updateSuccess",
-				fields: [
-					{
-						key: "salutation",
-						required: false
-					},
-					{
-						key: "firstName",
-						required: false
-					},
-					{
-						key: "lastName",
-						required: false
-					},
-					{
-						key: "tel",
-						required: false
-					},
-					{
-						key: "language",
-						required: false
-					}
-				]
-			});
-			Forms.defineForm({
-				id: "passwordUpdate",
-				apiAction: "updatePassword",
-				submitLabel: "user.passwordReset.actions.resetPassword",
-				successMessage: "user.passwordSuccess.desc.title",
-				fields: [
-					{
-						key: "currentPassword",
-						required: true
-					},
-					{
-						key: "newPassword",
-						required: true
-					},
-					{
-						key: "confirmPassword",
-						required: true
-					}
-				]
-			});
-			Forms.defineForm({
-				id: "passwordResetRequest",
-				apiAction: "requestPasswordReset",
-				submitLabel: "user.passwordReset.actions.requestPasswordReset",
-				fields: [{
-					key: "email",
-					required: true
-				}]
-			});
-		}
 		static setRequiredApiKeys(formId, requiredApiKeys) {
 			Forms.#requiredApiKeysMap[formId] = requiredApiKeys;
 		}
@@ -16159,6 +16031,132 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return configStore.config.fields[key];
 		}
 	};
+	Forms.defineFields(allFields);
+	Forms.defineForm({
+		id: "addressCreate",
+		apiAction: "createCustomerAddress",
+		submitLabel: "user.addresses.add",
+		successMessage: "user.addresses.createSuccess",
+		fields: [
+			{
+				key: "addressType",
+				required: false
+			},
+			{
+				key: "customerAddressee",
+				required: false
+			},
+			{
+				key: "customerStreet",
+				required: true
+			},
+			{
+				key: "customerZip",
+				required: true
+			},
+			{
+				key: "customerCity",
+				required: true
+			},
+			{
+				key: "customerCountry",
+				required: false
+			},
+			{
+				key: "email",
+				required: false
+			}
+		]
+	});
+	Forms.defineForm({
+		id: "addressUpdate",
+		apiAction: "updateCustomerAddress",
+		submitLabel: "user.addresses.save",
+		successMessage: "user.addresses.updateSuccess",
+		fields: [
+			{
+				key: "customerAddressee",
+				required: false
+			},
+			{
+				key: "customerStreet",
+				required: false
+			},
+			{
+				key: "customerZip",
+				required: false
+			},
+			{
+				key: "customerCity",
+				required: false
+			},
+			{
+				key: "customerCountry",
+				required: false
+			},
+			{
+				key: "email",
+				required: false
+			}
+		]
+	});
+	Forms.defineForm({
+		id: "profileUpdate",
+		apiAction: "updateCustomer",
+		submitLabel: "user.addresses.save",
+		successMessage: "user.profile.updateSuccess",
+		fields: [
+			{
+				key: "salutation",
+				required: false
+			},
+			{
+				key: "firstName",
+				required: false
+			},
+			{
+				key: "lastName",
+				required: false
+			},
+			{
+				key: "tel",
+				required: false
+			},
+			{
+				key: "language",
+				required: false
+			}
+		]
+	});
+	Forms.defineForm({
+		id: "passwordUpdate",
+		apiAction: "updatePassword",
+		submitLabel: "user.passwordReset.actions.resetPassword",
+		successMessage: "user.passwordSuccess.desc.title",
+		fields: [
+			{
+				key: "currentPassword",
+				required: true
+			},
+			{
+				key: "newPassword",
+				required: true
+			},
+			{
+				key: "confirmPassword",
+				required: true
+			}
+		]
+	});
+	Forms.defineForm({
+		id: "passwordResetRequest",
+		apiAction: "requestPasswordReset",
+		submitLabel: "user.passwordReset.actions.requestPasswordReset",
+		fields: [{
+			key: "email",
+			required: true
+		}]
+	});
 	/**
 	* Retrieves the fields for a specified form based on its identifier.
 	*
