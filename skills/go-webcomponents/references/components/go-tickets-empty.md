@@ -265,7 +265,7 @@ Set the bundle's quantity to `1` and its sub-ticket rows appear beneath it (the 
 
 The `go-ticket-segment` component dynamically applies CSS classes based on the tickets it has loaded:
 
-- `is-empty` - applied while the segment has no tickets to show
+- `is-empty` - applied while the segment has no tickets to show, also while its tickets are still loading
 
 Bundle tickets (Mantelticket) render their sub-ticket rows with these hooks:
 
@@ -303,7 +303,7 @@ Shows the price sum of all selected tickets in the ticket group. Must be placed 
 
 Since `v1.34.0`
 
-Wraps your own empty state for a single segment: shown while that segment has no tickets (or while the tickets step is hidden), hidden as soon as tickets load. Toggles `is-visible` / `is-hidden` classes and its `display` style. Must be placed inside a `go-ticket-segment`.
+Wraps your own empty state for a single segment: shown once that segment's tickets have loaded and there are none (or while the tickets step is hidden). It stays hidden while the tickets load, also when they load again, for example after the visitor picks another date or time. A load that fails counts as finished, so your empty state shows if no tickets came through. Toggles `is-visible` / `is-hidden` classes and its `display` style. Must be placed inside a `go-ticket-segment`.
 
 ### `go-tickets-sum`
 
@@ -313,7 +313,7 @@ Shows the price sum of all selected tickets across every segment.
 
 Since `v1.31.0`
 
-The `go-tickets-empty` component displays your own markup while there is nothing to choose: every `go-ticket-segment` has no tickets and every `<go-seating-plan>` in the selection has no seats. It also shows while the tickets step is hidden. It hides as soon as any segment has tickets or any seating plan has seats, even before a seat is picked. It toggles the same `is-visible` / `is-hidden` classes and `display` style as `go-tickets`.
+The `go-tickets-empty` component displays your own markup while there is nothing to choose: every `go-ticket-segment` has loaded no tickets and every `<go-seating-plan>` in the selection has no seats. It stays hidden while any segment's tickets are still loading. It also shows while the tickets step is hidden. It hides as soon as any segment has tickets or any seating plan has seats, even before a seat is picked. It toggles the same `is-visible` / `is-hidden` classes and `display` style as `go-tickets`.
 
 #### Example
 

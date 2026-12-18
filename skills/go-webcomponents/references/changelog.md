@@ -4,6 +4,18 @@ What changed for integrators, newest first. Each entry lists New / Changed / Dep
 
 ---
 
+# v4.39.2
+
+_Released 2026-12-18_
+
+This release stops the empty states from saying "no tickets" while the tickets are still loading.
+
+## Fixed
+
+- `<go-ticket-segment-empty>` and `<go-tickets-empty>` showed your empty-state content while a segment's tickets were still loading, so every visitor saw it for a moment before the tickets appeared. They now stay hidden until the tickets have loaded, also when the tickets load again after the visitor picks another date or time, and show only when no tickets came back. A load that fails still shows the empty state. The `is-empty` class on `<go-ticket-segment>` is unchanged: it is set while the segment has no tickets to show, loading included.
+
+---
+
 # v4.39.1
 
 _Released 2026-12-18_

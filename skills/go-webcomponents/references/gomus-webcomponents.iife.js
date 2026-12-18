@@ -41635,6 +41635,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		set seatCount(value) {
 			set(this.#seatCount, value, true);
 		}
+		#isLoaded = /* @__PURE__ */ state(false);
+		get isLoaded() {
+			return get$2(this.#isLoaded);
+		}
+		set isLoaded(value) {
+			set(this.#isLoaded, value, true);
+		}
+		#readCount = 0;
 		constructor(filters, tsdWrapper) {
 			this.filters = filters === void 0 ? void 0 : Array.isArray(filters) ? filters : [filters];
 			this.#ticketSelectionDetails = /* @__PURE__ */ user_derived(() => tsdWrapper.value);
@@ -41644,7 +41652,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return this.ticketSelectionDetails?.filters ?? [];
 		}
 		get isEmpty() {
-			return (this.seatCount ?? this.preCart.items.length) === 0;
+			if (this.seatCount !== void 0) return this.seatCount === 0;
+			return this.isLoaded && this.preCart.items.length === 0;
 		}
 		clear() {
 			this.preCart = createCart([]);
@@ -41656,10 +41665,18 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			});
 		}
 		async loadTickets() {
+			this.#readCount += 1;
+			const read = this.#readCount;
 			this.preCart = createCart();
+			this.isLoaded = false;
 			const filters = this.effectiveFilters.filter((f) => f !== "custom");
-			await Promise.all(filters.map((f) => getFilter(f).loadProducts(this)));
-			sortCartItems(this.preCart.items, this.orderBy);
+			try {
+				const failed = (await Promise.allSettled(filters.map((f) => getFilter(f).loadProducts(this)))).find((outcome) => outcome.status === "rejected");
+				if (failed?.status === "rejected") throw failed.reason;
+				sortCartItems(this.preCart.items, this.orderBy);
+			} finally {
+				if (read === this.#readCount) this.isLoaded = true;
+			}
 		}
 	};
 	var KEY = "go-ticket-segment";
@@ -43239,8 +43256,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		push($$props, true);
 		const tsd = getTicketSelectionDetails($$props.$$host).value;
 		const details = getSegmentDetails($$props.$$host).value;
-		const numTickets = /* @__PURE__ */ user_derived(() => details?.preCart.items.length);
-		const isVisible = /* @__PURE__ */ user_derived(() => !tsd?.isTicketsVisible || tsd?.isTicketsVisible && get$2(numTickets) === 0);
+		const isVisible = /* @__PURE__ */ user_derived(() => !tsd?.isTicketsVisible || Boolean(details?.isEmpty));
 		user_effect(() => {
 			$$props.$$host.style.display = get$2(isVisible) ? "block" : "none";
 			$$props.$$host.classList.toggle("is-hidden", !get$2(isVisible));
