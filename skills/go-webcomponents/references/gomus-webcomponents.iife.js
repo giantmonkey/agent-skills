@@ -10447,6 +10447,7 @@ createHTML: (html) => {
 	var CUSTOMER_ADDRESS_ENDPOINT = "/api/v4/customer/customer_addresses/{id}";
 	var TICKET_RESERVATIONS_ENDPOINT = "/api/v4/tickets/reservations";
 	var TICKET_RESERVATION_ENDPOINT = "/api/v4/tickets/reservations/{id}";
+	var ANNUAL_ORDER_ENDPOINT = "/api/v4/annual/order";
 	var TOUR_ENDPOINT = "/api/v4/tours/{id}";
 	var TOUR_START_TIMES_ENDPOINT = "/api/v4/tours/{id}/start_times";
 	var TOUR_START_TIMES_ON_DATE_ENDPOINT = "/api/v4/tours/{id}/start_times/{date}";
@@ -10950,16 +10951,18 @@ createHTML: (html) => {
 			});
 		}
 		annualOrder(token) {
-			return this.fetchAndCache("/api/v4/annual/order", `annual-order-${token}`, "order", {
+			return this.fetchAndCache(ANNUAL_ORDER_ENDPOINT, `annual-order-${token}`, "order", {
 				query: { token },
 				acceptStatuses: [NOT_FOUND]
 			});
 		}
-		finalizePersonalizations(token, params) {
-			return this.apiPost("/api/v4/annual/personalization/finalize", {
+		async finalizePersonalizations(token, params) {
+			const result = await this.apiPost("/api/v4/annual/personalization/finalize", {
 				body: params,
 				params: { query: { token } }
 			});
+			if (result.response?.ok) this.invalidate(ANNUAL_ORDER_ENDPOINT);
+			return result;
 		}
 		uploadPersonalizationPhoto(token, personalizationId, file) {
 			const fd = new FormData();
@@ -11391,13 +11394,30 @@ createHTML: (html) => {
 			if (configStore.config.urls.annualTicketPersonalizationForm) return configStore.config.urls.annualTicketPersonalizationForm(this.token, ticketSale.id);
 			else return shop.urls.annualTicketPersonalizationForm(this.token, ticketSale.id);
 		}
+		goAfterSubmit() {
+			return configStore.config.urls.annualTicketPersonalizationFormSubmit?.(this.token);
+		}
 	};
 	var KEY$5 = "go-annual-ticket-personalization";
 	var setPersonalizationDetails = createSetDetails(KEY$5);
 	var getPersonalizationDetails = createGetDetails(KEY$5);
+	// src/components/annualTicketPersonalization/lib/statusText.ts
+	function statusText(ticketSale) {
+		const status = ticketSale.status;
+		switch (status) {
+			case "not_ready_to_send": return;
+			case "ready_to_send": return shop.t("ticket.annual.personalization.list.allPersonalized.description");
+			case "sent_at": return shop.t("ticket.annual.personalization.list.sentAt.title", {
+				ticketTitle: ticketSale.title,
+				sentAt: shop.formatDate(ticketSale.sent_at, "short")
+			});
+			default: return status;
+		}
+	}
 	// src/components/annualTicketPersonalization/components/AnnualTicketPersonalization.svelte
 	var root$76 = /* @__PURE__ */ from_html(`<li><a> </a></li>`);
-	var root_1$36 = /* @__PURE__ */ from_html(`<ul class="go-annual-ticket"><li class="go-annual-ticket-title"> </li> <li class="go-annual-ticket-personalization-count"> </li> <!></ul>`);
+	var root_1$36 = /* @__PURE__ */ from_html(`<li class="go-annual-ticket-status"> </li>`);
+	var root_2$25 = /* @__PURE__ */ from_html(`<ul class="go-annual-ticket"><li class="go-annual-ticket-title"> </li> <li class="go-annual-ticket-personalization-count"> </li> <!> <!></ul>`);
 	function AnnualTicketPersonalization($$anchor, $$props) {
 		push($$props, true);
 		let token = prop($$props, "token", 7);
@@ -11419,10 +11439,11 @@ createHTML: (html) => {
 		};
 		var fragment = comment();
 		var node = first_child(fragment);
-		var consequent_1 = ($$anchor) => {
+		var consequent_2 = ($$anchor) => {
 			var fragment_1 = comment();
 			each(first_child(fragment_1), 17, () => get$2(order).ticket_sales, (ticketSale) => ticketSale.id, ($$anchor, ticketSale) => {
-				var ul = root_1$36();
+				const statusLine = /* @__PURE__ */ user_derived(() => statusText(get$2(ticketSale)));
+				var ul = root_2$25();
 				var li = child(ul);
 				var text = only_child(li, true);
 				var li_1 = sibling(li, 2);
@@ -11442,9 +11463,20 @@ createHTML: (html) => {
 				if_block(node_2, ($$render) => {
 					if (get$2(ticketSale).status == "not_ready_to_send") $$render(consequent);
 				});
+				var node_3 = sibling(node_2, 2);
+				var consequent_1 = ($$anchor) => {
+					var li_3 = root_1$36();
+					var text_3 = only_child(li_3, true);
+					template_effect(() => set_text(text_3, get$2(statusLine)));
+					append($$anchor, li_3);
+				};
+				if_block(node_3, ($$render) => {
+					if (get$2(statusLine)) $$render(consequent_1);
+				});
 				reset(ul);
 				template_effect(($0) => {
 					set_attribute(ul, "data-ticket-sale-id", get$2(ticketSale).id);
+					set_attribute(ul, "data-status", get$2(ticketSale).status);
 					set_text(text, get$2(ticketSale).title);
 					set_text(text_1, $0);
 				}, [() => shop.t("ticket.annual.personalization.detail.title", { count: get$2(ticketSale).personalizations.length })]);
@@ -11453,7 +11485,7 @@ createHTML: (html) => {
 			append($$anchor, fragment_1);
 		};
 		if_block(node, ($$render) => {
-			if (get$2(order)) $$render(consequent_1);
+			if (get$2(order)) $$render(consequent_2);
 		});
 		append($$anchor, fragment);
 		return pop($$exports);
@@ -16192,6 +16224,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		user_effect(() => {
 			details.token = token();
 			details.ticketSaleId = ticketSaleId();
+			untrack(clearFeedback);
 		});
 		Forms.defineForm({
 			id: "ticketPersonalization",
@@ -16200,8 +16233,40 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				required: true
 			}]
 		});
+		const submissions = /* @__PURE__ */ new Map();
+		const shownTicket = () => `${token()}/${ticketSaleId()}`;
+		async function submitOnce() {
+			const ticket = shownTicket();
+			const submission = submissions.get(ticket) ?? "open";
+			switch (submission) {
+				case "open": break;
+				case "sending": return;
+				case "finalized":
+					showSuccess();
+					return;
+				default: return submission;
+			}
+			submissions.set(ticket, "sending");
+			try {
+				await submitPersonalization();
+			} finally {
+				if (submissions.get(ticket) === "sending") submissions.set(ticket, "open");
+			}
+		}
+		function clearFeedback() {
+			if (!form) return;
+			form.details.apiErrors = [];
+			form.details.successMessage = void 0;
+		}
+		function showSuccess() {
+			if (!form) return;
+			form.details.apiErrors = [];
+			form.details.successMessage = shop.t("ticket.annual.personalization.list.allPersonalized.description");
+		}
 		async function submitPersonalization() {
 			if (!form) return;
+			const ticket = shownTicket();
+			const orderToken = token();
 			const personalizationsCount = details.ticketSale.personalizations.length;
 			const forms = document.querySelectorAll("go-form:not([form-id=\"ticketPersonalization\"])");
 			const personalizationForms = iterate(personalizationsCount, (acc, index) => {
@@ -16217,30 +16282,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			if (!iterate(personalizationsCount, (acc, index) => {
 				return personalizationForms[index - 1].isValid;
 			}, false)) return;
-			if (details.ticketSale?.photo_mandatory === "mandatory") {
-				const uploads = personalizationForms.map(async (detail, index) => {
-					const personalizationId = details.ticketSale.personalizations[index].id;
-					const file = detail.fields.find((f) => f.key === "photo")?.value;
-					if (!(file instanceof File)) return {
-						ok: false,
-						error: "ticket.annual.personalization.photo.missing"
-					};
-					const result = await shop.uploadPersonalizationPhoto(token(), personalizationId, file);
-					if (result.error) return {
-						ok: false,
-						error: result.error.error ?? "ticket.annual.personalization.photo.upload_failed"
-					};
-					return {
-						ok: true,
-						error: ""
-					};
-				});
-				const firstFailure = (await Promise.all(uploads)).find((r) => !r.ok);
-				if (firstFailure) {
-					form.details.apiErrors = [firstFailure.error];
-					return;
-				}
-			}
 			const body = { personalization: {
 				ticket_sale_id: details.ticketSaleId,
 				start_at: form.details.formData.start_at,
@@ -16255,17 +16296,49 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					};
 				})
 			} };
-			const result = await shop.finalizePersonalizations(token(), body);
-			if (result.error) {
-				form.details.apiErrors = result.error.error ? [result.error.error] : [];
+			if (details.ticketSale?.photo_mandatory === "mandatory") {
+				const uploads = personalizationForms.map(async (detail, index) => {
+					const personalizationId = details.ticketSale.personalizations[index].id;
+					const file = detail.fields.find((f) => f.key === "photo")?.value;
+					if (!(file instanceof File)) return {
+						ok: false,
+						error: "ticket.annual.personalization.photo.missing"
+					};
+					const result = await shop.uploadPersonalizationPhoto(orderToken, personalizationId, file);
+					if (result.error) return {
+						ok: false,
+						error: result.error.error ?? "ticket.annual.personalization.photo.upload_failed"
+					};
+					return {
+						ok: true,
+						error: ""
+					};
+				});
+				const firstFailure = (await Promise.all(uploads)).find((r) => !r.ok);
+				if (firstFailure) {
+					if (ticket === shownTicket()) form.details.apiErrors = [firstFailure.error];
+					return;
+				}
+			}
+			const result = await shop.finalizePersonalizations(orderToken, body);
+			const isFinalized = result.response?.ok;
+			if (isFinalized) submissions.set(ticket, "finalized");
+			if (ticket !== shownTicket()) return;
+			if (!isFinalized) {
+				form.details.apiErrors = result.error?.error ? [result.error.error] : [];
 				return;
 			}
+			showSuccess();
+			$$props.$$host.dispatchEvent(new Event("go-success", {
+				bubbles: true,
+				composed: true
+			}));
 			const beforeSubmit = configStore.config.forms.personalization?.beforeSubmit;
 			if (beforeSubmit) {
 				console.warn("(go-form) config \"beforeSubmit\" is deprecated — use a form service instead");
 				beforeSubmit(body);
 			}
-			const submitUrl = configStore.config.urls.annualTicketPersonalizationFormSubmit?.(token());
+			const submitUrl = details.goAfterSubmit();
 			if (submitUrl) configStore.config.navigateTo(submitUrl);
 		}
 		let templateForm = null;
@@ -16313,7 +16386,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		onMount(() => {
 			ensureTemplate();
-			$$props.$$host.addEventListener("go-submit", submitPersonalization);
+			$$props.$$host.addEventListener("go-submit", submitOnce);
 			form = document.querySelector("go-form[form-id=\"ticketPersonalization\"]");
 		});
 		user_effect(() => {

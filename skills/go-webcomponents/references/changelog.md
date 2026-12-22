@@ -4,6 +4,44 @@ What changed for integrators, newest first. Each entry lists New / Changed / Dep
 
 ---
 
+# v4.40.0
+
+_Released 2026-12-22_
+
+Buyers of annual passes now see what happened after they personalized them.
+
+## New
+
+- `<go-annual-ticket-personalization>` shows a `.go-annual-ticket-status` line for a pass that needs
+  no more data: that all data is in (`ready_to_send`), or when the pass was sent (`sent_at`). Texts
+  from `ticket.annual.personalization.list.allPersonalized.description` and
+  `ticket.annual.personalization.list.sentAt.title`.
+- Each `.go-annual-ticket` carries `data-status` (`not_ready_to_send`, `ready_to_send` or `sent_at`)
+  for styling.
+- `<go-annual-ticket-personalization-form>` fires `go-success` and shows the
+  `ticket.annual.personalization.list.allPersonalized.description` text in a `<go-success-feedback>`
+  inside its `<go-form>` after a successful submit.
+
+## Changed (behavior)
+
+- If you render your own status text next to `<go-annual-ticket-personalization>`, the buyer now
+  sees it twice. Remove yours, or hide `.go-annual-ticket-status`.
+
+## Fixed
+
+- `<go-annual-ticket-personalization-form>` no longer looks idle after a successful submit when
+  `urls.annualTicketPersonalizationFormSubmit` is not set: it stays on the page and shows the success
+  message. The message needs a `<go-success-feedback>` inside the outer `<go-form>`: add one to your
+  markup if it has none. Set the URL to send the buyer back to your list page.
+- A second click on the form's submit button, while the data is being sent or after it was sent, no
+  longer sends the holder data twice (which created duplicate holders or showed "already sent"
+  right after a success). After a failed submit the form can still be sent again.
+- `<go-annual-ticket-personalization>` shows a pass's new status after it was personalized, also when
+  the shop goes from the form back to the list without a page load (hash routes). Before, it kept
+  showing the "Personalize" link.
+
+---
+
 # v4.39.2
 
 _Released 2026-12-18_

@@ -112,9 +112,10 @@ needs holder data:
 <go-annual-ticket-personalization token="ORDER_TOKEN"></go-annual-ticket-personalization>
 ```
 
-Each pass renders as a `.go-annual-ticket` list. The link's target comes from
-`urls.annualTicketPersonalizationForm(token, ticketSaleId)` and disappears once the pass is fully
-personalized.
+Each pass renders as a `.go-annual-ticket` list with its status in `data-status`. The link's target
+comes from `urls.annualTicketPersonalizationForm(token, ticketSaleId)` and disappears once the pass is
+fully personalized. In its place a `.go-annual-ticket-status` line says that all data is in, or when
+the pass was sent.
 
 **The form page** collects the pass's start date plus the holder data for every personalization
 on it. You supply **one** `<go-personalization-form>` template; the component clones it once per
@@ -135,6 +136,7 @@ holder (a pass covering three people renders your block three times):
       </go-form>
     </go-personalization-form>
 
+    <go-success-feedback></go-success-feedback>
     <go-submit>Submit personalizations</go-submit>
   </go-form>
 </go-annual-ticket-personalization-form>
@@ -146,9 +148,10 @@ your `urls.annualTicketPersonalizationForm` builder received) and set them as at
 
 When the pass requires a photo, add a file field `<go-field key="photo" required>` inside
 `<go-personalization-form>` — one photo is uploaded per holder and the submit is blocked until
-every required photo is present. After a successful submit the form navigates to
+every required photo is present. After a successful submit the form shows its success message (in a
+`<go-success-feedback>` inside the outer `<go-form>`), fires `go-success`, and navigates to
 `urls.annualTicketPersonalizationFormSubmit(token)` — point it back at the list page so the buyer
-sees the remaining passes.
+sees the remaining passes. Without it the form stays on the page with the success message.
 
 See **Components / Annual Ticket Personalization** for the full field list, styling hooks, and
 translation keys.
@@ -177,8 +180,9 @@ go.config({
 })
 ```
 
-Unset builders fall back to the legacy gomus shop paths — always set them when the flow runs on
-your own pages.
+The unset link builders fall back to the legacy gomus shop paths — always set them when the flow
+runs on your own pages. An unset `annualTicketPersonalizationFormSubmit` has no fallback: the form
+stays on the page.
 
 ## Related docs
 

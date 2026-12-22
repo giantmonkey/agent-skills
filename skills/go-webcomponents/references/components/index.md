@@ -1,6 +1,6 @@
 # Components
 
-Library version: 4.39.2
+Library version: 4.40.0
 
 | Tag | Attributes |
 | --- | --- |
